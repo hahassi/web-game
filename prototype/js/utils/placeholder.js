@@ -4,6 +4,12 @@
    utils/placeholder.ts — 더미 텍스처 생성 (실제 PNG가 오면 교체)
    ===================================================================== */
 function canvasTex(scene, key, w, h, draw) {
+  // public/assets 에서 불러온 디자이너 이미지(art_키)가 있으면 그걸 쓰고, 더미는 그리지 않음
+  if (scene.textures.exists("art_" + key)) {
+    if (scene.textures.exists(key)) scene.textures.remove(key);
+    scene.textures.addImage(key, scene.textures.get("art_" + key).getSourceImage());
+    return;
+  }
   const c = document.createElement("canvas");
   c.width = Math.max(2, Math.round(w)); c.height = Math.max(2, Math.round(h));
   draw(c.getContext("2d"), c.width, c.height);
