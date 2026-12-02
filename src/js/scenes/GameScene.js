@@ -198,7 +198,7 @@ class GameScene extends Phaser.Scene {
     if (no) this.setStage(no); // no 없으면 지금 스테이지 다시
     $("escTitle").textContent = this.stage.text.clear;
     $("resStarNote").innerHTML = `★ ${this.stage.goal} cm 달성 &nbsp; ★ ${Math.round(this.stage.goal * 1.5)} cm 달성 &nbsp; ★ 숨은 보물 3개 찾기`;
-    Sfx.init(); if (Sfx.ctx && Sfx.ctx.state === "suspended") Sfx.ctx.resume();
+    Sfx.init(); if (Sfx.ctx && Sfx.ctx.state === "suspended") Sfx.ctx.resume(); Bgm.start();
     this.resetStage();
     Input.zoomMul = 1;
     hideEscape();
@@ -321,6 +321,7 @@ class GameScene extends Phaser.Scene {
   /* ---------- 매 프레임 ---------- */
   update(time, deltaMs) {
     const dt = Math.min(0.05, deltaMs / 1000);
+    Bgm.setActive(this.state === "PLAYING" || this.state === "ENDING"); // 음악은 게임하는 동안만 (메뉴·일시정지·결과 화면에선 끔)
     const cam = this.cameras.main;
     if (this.state === "PLAYING") this.step(dt);
     if (this.state === "ENDING") {

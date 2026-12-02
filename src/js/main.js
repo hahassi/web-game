@@ -45,7 +45,7 @@ $("btnResume").onclick = () => Game.scene.setPaused(false);
 $("btnMenu").onclick = () => Game.scene.toMenu();
 $("btnResMenu").onclick = () => Game.scene.toMenu();
 $("btnPause").onclick = () => Game.togglePause();
-$("chkMute").onchange = (e) => { Sfx.muted = e.target.checked; };
+$("chkMute").onchange = (e) => { Sfx.muted = e.target.checked; Bgm.setMuted(); };
 
 /* 튜닝 패널 */
 function buildTune() {
