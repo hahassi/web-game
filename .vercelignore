@@ -12,17 +12,7 @@ public/assets/README.md
 # 더블클릭(file://)용 묶음 — 웹에서는 안 읽음
 src/js/data/embedded_assets.js
 
-# 디자이너 원본: 게임은 아틀라스·판 그림의 WebP 만 읽음
-**/*reference*
-**/16x16/
-**/32x32/
-**/64x64/
-**/128x128/
+# 디자이너 원본: 게임은 아틀라스·판 그림의 WebP 만 읽음 (PNG·tpsheet 는 tools/build_atlas.py 의 재료)
 *.tpsheet
 public/assets/items/**/atlas_*.png
 public/assets/items/**/room1_*.png
-
-# 아직 게임에서 안 쓰는 폴더
-public/assets/ui/
-public/assets/fx/
-public/assets/rooms/

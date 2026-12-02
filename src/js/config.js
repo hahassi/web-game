@@ -32,19 +32,17 @@ function atlasRef(path) {
   return m ? { sheet: m[1], frame: m[2] + "-" + m[3] } : null;
 }
 // 게임 텍스처 키 → public/assets 안의 파일 (물건은 js/data/items.js 의 src 로 연결)
-// 파일이 없으면 코드로 그린 더미가 나옴 (desk_shelf, bear_mousepad 는 아직 그림 없음)
+// 여기 없는 텍스처(책꽂이 furn_shelf, 마우스패드 deco_mousepad, 책상 무늬 floor_desk)는 아직 그림이 없어 코드로 그린 더미를 씀
+// 아래 "크기폴더/파일.png" 경로는 실제 파일이 아니라 아틀라스 칸 이름 (atlasRef 참고)
 const ASSET_FILES = {
   board_desk: ROOM1 + "desk/room1_deck.webp",      // 책상 상판 (스테이지 1 바닥)
   board_bed: ROOM1 + "bed/room1_bed.webp",         // 침대 틀 + 시트 (스테이지 2 바닥)
   board_carpet: ROOM1 + "carpet/room1_carpet.webp", // 카펫 (스테이지 3 바닥)
   deco_duvet_cream: BED_ART + "128x128/cream_duvet.png",
   deco_duvet_blue: BED_ART + "128x128/blue_check_duvet.png",
-  floor_desk: "rooms/floors/desk_top.png",
-  furn_shelf: "rooms/furniture/desk_shelf.png",
   furn_laptop: DESK_ART + "128x128/laptop.png",
   furn_lamp: DESK_ART + "128x128/desk_lamp.png",
   deco_plant: DESK_ART + "128x128/trailing_potted_plant.png",
-  deco_mousepad: "rooms/furniture/bear_mousepad.png",
 };
 // 플레이어 이미지 규격: 몸통·눈 모두 256×256 정사각형, 눈은 몸통 위에 그대로 겹침
 // circle = 몸통 원 지름 / 이미지 폭, centerY = 원 중심 높이, eyesY = 눈 중심 높이 (이미지 높이 대비)
