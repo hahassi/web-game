@@ -87,8 +87,8 @@ class GameScene extends Phaser.Scene {
       x: R.start[0], y: R.start[1], vx: 0, vy: 0, V: ballVol(R.startD), D: R.startD,
       face: { x: 0, y: -1 }, spin: 0, blinkT: 2,
       shadow: this.add.image(0, 0, "shadow").setDepth(4),
-      body: this.hasPlayerArt ? this.add.image(0, 0, "player_body").setOrigin(0.5, 0.475).setDepth(5) : this.add.image(0, 0, "dustball_body").setDepth(5),
-      eyes: this.hasPlayerArt ? [this.add.image(0, 0, "player_eyes").setDepth(8)]
+      body: this.hasPlayerArt ? this.add.image(0, 0, "player_body").setOrigin(0.5, PLAYER_ART.centerY).setDepth(5) : this.add.image(0, 0, "dustball_body").setDepth(5),
+      eyes: this.hasPlayerArt ? [this.add.image(0, 0, "player_eyes").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(8)]
         : [this.add.image(0, 0, "eye_white").setDepth(8), this.add.image(0, 0, "eye_white").setDepth(8), this.add.image(0, 0, "eye_pupil").setDepth(9), this.add.image(0, 0, "eye_pupil").setDepth(9)],
     };
     this.stageIdx = stageIndex(R.startD);
@@ -473,9 +473,9 @@ class GameScene extends Phaser.Scene {
     const bx = b.x * S, by = b.y * S;
     b.shadow.setPosition(bx + Rpx * 0.18, by + Rpx * 0.28).setDisplaySize(Rpx * 2.5, Rpx * 2.2);
     const wob = 1 + Math.sin(t * 9) * 0.015;
-    if (this.hasPlayerArt) { // 디자이너 몸통: 원 지름 ≈ 이미지 폭, 아래에 발이 있음
-      const w = Rpx * 2.04;
-      b.body.setPosition(bx, by).setDisplaySize(w * wob, w * 254 / 243 / wob);
+    const artW = Rpx * 2 / PLAYER_ART.circle; // 디자이너 이미지 한 변 크기 (원 지름이 먼지뭉치 지름과 같아지게)
+    if (this.hasPlayerArt) { // 디자이너 몸통: 정사각형, 아래에 발이 있음
+      b.body.setPosition(bx, by).setDisplaySize(artW * wob, artW / wob);
     } else b.body.setPosition(bx, by).setDisplaySize(Rpx * 2.25 * wob, Rpx * 2.25 / wob);
     b.body.setRotation(rollMode === "spin" ? b.spin : Math.sin(t * 0.7) * 0.05);
     for (const a of this.attached) {
@@ -495,9 +495,9 @@ class GameScene extends Phaser.Scene {
     const fx = b.face.x, fy = b.face.y, px = -fy, py = fx;
     const er = Rpx * 0.2, off = Rpx * 0.3, side = Rpx * 0.26;
     b.blinkT -= dt; const blink = b.blinkT < 0.12 ? 0.15 : 1; if (b.blinkT < 0) b.blinkT = 2.5 + Math.random() * 3;
-    if (this.hasPlayerArt) { // 두 눈이 한 장: 가는 방향으로 살짝 치우치게
-      const ew = Rpx * 1.0;
-      b.eyes[0].setPosition(bx + fx * Rpx * 0.22, by - Rpx * 0.12 + fy * Rpx * 0.18).setDisplaySize(ew, ew * 59 / 114 * blink);
+    if (this.hasPlayerArt) { // 눈 이미지를 몸통과 같은 크기로 겹치고, 가는 방향으로 살짝 치우치게 + 눈 깜빡임
+      const ey = by + (PLAYER_ART.eyesY - PLAYER_ART.centerY) * artW;
+      b.eyes[0].setPosition(bx + fx * Rpx * 0.14, ey + fy * Rpx * 0.1).setDisplaySize(artW, artW * blink);
       return;
     }
     for (let i = 0; i < 2; i++) {
