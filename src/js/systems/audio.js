@@ -6,7 +6,8 @@
    - 파일을 못 읽으면(로딩 전, file:// 로 열었을 때 등) 예전 합성음으로 대신 냄
    ===================================================================== */
 const SFX_FILES = ["attach_metal", "attach_paper", "attach_plastic", "attach_fabric", "bump", "grow", "dash", "pop", "win", "lose", "tick"];
-const SFX_VOL = 0.45; // 파일 효과음 전체 볼륨
+const SFX_VOL = 0.2;   // 파일 효과음 전체 볼륨 (0.45 → 0.2 로 줄임)
+const SYNTH_VOL = 0.45; // 코드로 만든 소리(삐걱, 째깍 등) 볼륨 배율
 
 const Sfx = {
   ctx: null, muted: false, buf: {},
@@ -38,7 +39,7 @@ const Sfx = {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.gain.setValueAtTime(vol * SYNTH_VOL, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(this.ctx.destination); o.start(t); o.stop(t + dur + 0.02);
   },
   noise(dur, vol = 0.08, freq = 2500) {
@@ -46,7 +47,7 @@ const Sfx = {
     const t = this.ctx.currentTime, n = Math.floor(this.ctx.sampleRate * dur), b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
-    f.type = "bandpass"; f.frequency.value = freq; g.gain.value = vol; s.buffer = b; s.connect(f).connect(g).connect(this.ctx.destination); s.start(t);
+    f.type = "bandpass"; f.frequency.value = freq; g.gain.value = vol * SYNTH_VOL; s.buffer = b; s.connect(f).connect(g).connect(this.ctx.destination); s.start(t);
   },
   attach(mat, combo) {
     const k = 1 + Math.min(combo, 14) * 0.06; // 연속으로 붙일수록 음이 올라감

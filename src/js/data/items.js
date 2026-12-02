@@ -1,11 +1,11 @@
-// js/data/items.js — 스테이지 1(책상 위) 물건 데이터
+// js/data/items.js — 스테이지 1(책상 위)·2(침대 위) 물건 데이터
 "use strict";
 /* =====================================================================
    물건 데이터
-   - 그림: 디자이너 폴더 public/assets/items/[ IMG ]/room1/desk/{크기}/{id}.png
+   - 그림: 디자이너 폴더 public/assets/items/[ IMG ]/room1/{desk,bed}/{크기}/{id}.png
      크기 폴더가 곧 게임 속 크기 등급: 16 = 1단계 먹이, 32 = 2단계, 64 = 3단계, 128 = 4~5단계
    - L: 긴 변(cm). 흡수 규칙 L ≤ 지름 × 0.6 에 쓰임
-   - asp: 그림의 가로/세로 비율(투명 여백 제외). 짧은 변 = L 에서 계산
+   - asp: 가로/세로 비율. 그림이 있으면 불러온 그림의 실제 비율로 다시 맞춤(placeholder.js) → 충돌 상자가 그림에 딱 맞음
    - zones: 배치 구역(stages.js) / spots: 정해진 자리 [x, y, 회전]
    - 그림이 없는 물건(지우개 가루 등)은 코드로 그린 더미가 나옴
    ===================================================================== */
@@ -21,7 +21,7 @@ const Z_MID = ["memo", "kbd", "shelf", "mid", "any"];
 const Z_BIG = ["mid", "kbd", "shelf", "any"];
 
 // [id, 이름, 설명, L, asp, 재질, 개수, 그림 폴더(없으면 null), 추가 속성]
-const ITEM_ROWS = [
+const DESK_ROWS = [
   // ── 1단계 먹이 (먼지 톨 1~3 cm) ──
   ["eraser_dust", "지우개 가루", "시험 기간의 흔적이 수북하다.", 0.7, 2.3, "rubber", 90, null, { shape: "blob", zones: ["start", "start", "small", "corner", "kbd", "any"] }],
   ["crumb", "빵부스러기", "공부하며 먹은 야식의 흔적.", 0.8, 1.33, "food", 54, null, { shape: "blob", zones: ["start", "small", "any"] }],
@@ -126,13 +126,110 @@ const ITEM_ROWS = [
 ];
 
 const FLAT_IDS = ["hair", "yellow_pencil", "gold_pen", "pink_pen", "black_cable", "purple_scrunchie", "blue_washi_tape"];
-const ITEMS = ITEM_ROWS.map(([id, name, desc, L, asp, mat, count, dir, extra]) => {
-  const w = asp >= 1 ? L : L * asp, h = asp >= 1 ? L / asp : L;
-  const def = { id, name, desc, L, w: +w.toFixed(2), h: +h.toFixed(2), mat, count, shape: "rect", art: !!dir, ...extra };
-  if (dir) def.src = dir + id + ".png";
-  if (!def.zones) def.zones = L < 2 ? Z_TINY : L < 5 ? Z_SMALL : Z_MID;
-  // 납작한 물건: 아직 못 먹는 크기여도 길을 막지 않고 위로 굴러 지나감 (높이 있는 물건만 장애물)
-  def.flat = (mat === "paper" && id !== "purple_book") || FLAT_IDS.includes(id);
-  return def;
-});
+// rows → 물건 정의. prefix: 스테이지끼리 id 가 겹치지 않게 붙임 (그림 파일 이름은 그대로)
+function buildItems(rows, prefix, zoneFor, isFlat) {
+  return rows.map(([file, name, desc, L, asp, mat, count, dir, extra]) => {
+    const id = prefix + file, w = asp >= 1 ? L : L * asp, h = asp >= 1 ? L / asp : L;
+    const def = { id, name, desc, L, w: +w.toFixed(2), h: +h.toFixed(2), mat, count, shape: "rect", art: !!dir, ...extra };
+    if (dir) def.src = dir + file + ".png";
+    if (!def.zones) def.zones = zoneFor(L);
+    // 납작한 물건: 아직 못 먹는 크기여도 길을 막지 않고 위로 굴러 지나감 (높이 있는 물건만 장애물)
+    def.flat = isFlat(file, mat, extra || {});
+    return def;
+  });
+}
+const DESK_ITEMS = buildItems(DESK_ROWS, "", (L) => L < 2 ? Z_TINY : L < 5 ? Z_SMALL : Z_MID,
+  (id, mat) => (mat === "paper" && id !== "purple_book") || FLAT_IDS.includes(id));
+
+/* ── 스테이지 2: 침대 위 (5 → 80 cm). 그림: room1/bed/{크기}/ ── */
+const B16 = BED_ART + "16x16/", B32 = BED_ART + "32x32/", B64 = BED_ART + "64x64/", B128 = BED_ART + "128x128/";
+const BZ_TINY = ["start", "start", "small", "sheet", "quilt", "any"];
+const BZ_SMALL = ["small", "sheet", "quilt", "pillow", "any"];
+const BZ_MID = ["sheet", "quilt", "pillow", "any"];
+const BZ_BIG = ["sheet", "quilt", "any"];
+const BED_ROWS = [
+  // ── 1단계 (솜뭉치 5~10 cm) ──
+  ["lint", "이불 보풀", "털어도 털어도 계속 나온다.", 1.1, 1.3, "fabric", 110, null, { shape: "blob" }],
+  ["crumb", "과자 부스러기", "침대에서 과자 먹지 말랬잖아.", 0.9, 1.33, "food", 70, null, { shape: "blob" }],
+  ["hair", "머리카락", "베개 위에 제일 많다.", 1.8, 10, "hair", 40, null, { shape: "line", flat: true }],
+  ["mini_pink_bow", "미니 리본", "머리핀에서 떨어진 작은 리본.", 2.4, 1.56, "fabric", 26, B16],
+  ["mini_pink_candy", "미니 사탕", "주머니에서 굴러 나왔다.", 2.4, 1.4, "food", 26, B16],
+  // ── 2단계 (베개 밑 덩어리 10~20 cm) ──
+  ["earbud_left", "이어폰 왼쪽", "오른쪽은 어디 갔지?", 3.2, 0.63, "plastic", 3, B32],
+  ["mini_yellow_candy", "노란 사탕", "레몬맛 사탕.", 3.5, 1.67, "food", 8, B32],
+  ["green_wrapped_candy", "초록 사탕", "포장지가 바스락.", 4, 0.97, "food", 7, B32],
+  ["pink_wrapped_candy", "분홍 사탕", "딸기맛이 제일 맛있다.", 4.5, 1.5, "food", 7, B32],
+  ["purple_bear_charm", "보라 곰 참", "가방에서 떨어졌다.", 4.5, 0.97, "plastic", 5, B32],
+  ["pink_bear_charm", "분홍 곰 참", "보라 곰이랑 세트.", 4.5, 0.9, "plastic", 5, B32],
+  ["pink_hair_clip", "분홍 똑딱핀", "앞머리 고정용.", 4.5, 0.93, "plastic", 6, B32],
+  ["pink_check_bow", "체크 리본", "머리끈에 달려 있던 리본.", 5, 1.25, "fabric", 5, B32],
+  ["crumpled_tissue", "구겨진 휴지", "코 푼 거 아님. 아마도.", 6, 0.93, "paper", 6, B32],
+  ["pink_hair_clip_large", "큰 분홍 핀", "자기 전에 빼 둔 핀.", 6.5, 1.03, "plastic", 4, B32],
+  ["white_square_pouch", "흰 동전 지갑", "안에 100원이 들어 있다.", 7, 1.07, "fabric", 3, B32],
+  // ── 3단계 (이불 속 덩어리 20~35 cm) ──
+  ["bunny_face_charm", "토끼 얼굴 참", "휴대폰 고리에서 떨어졌다.", 7, 0.83, "plastic", 2, B64],
+  ["bear_square_compact", "곰 콤팩트", "거울이 달린 작은 팩트.", 8, 1.12, "plastic", 2, B64],
+  ["pink_lipstick", "분홍 립스틱", "뚜껑은 따로 굴러다닌다.", 8, 0.76, "plastic", 2, B64],
+  ["yellow_wrapped_candy", "큰 노란 사탕", "아껴 먹으려고 숨겨 둔 것.", 8, 1.49, "food", 2, B64],
+  ["pink_bunny_tube", "토끼 핸드크림", "자기 전에 꼭 바른다.", 9, 0.64, "plastic", 2, B64],
+  ["yellow_claw_clip", "노란 집게핀", "머리 감고 대충 꽂는 핀.", 9, 1.35, "plastic", 2, B64],
+  ["pink_scrunchie", "분홍 곱창밴드", "손목에 차고 잤다.", 9, 0.98, "fabric", 2, B64, { flat: true }],
+  ["purple_scrunchie", "보라 곱창밴드", "어느새 두 개가 됐다.", 9, 1.18, "fabric", 2, B64, { flat: true }],
+  ["blue_check_scrunchie", "체크 곱창밴드", "세 개째 발견.", 9, 1.07, "fabric", 2, B64, { flat: true }],
+  ["blue_square_case", "파란 소품함", "열면 귀걸이가 가득.", 10, 0.98, "plastic", 1, B64],
+  ["lavender_square_case", "보라 소품함", "열쇠고리 보관함.", 10, 0.91, "plastic", 1, B64],
+  ["flower_picture", "꽃 사진", "폴라로이드 한 장.", 10, 0.88, "paper", 2, B64],
+  ["bear_square_pouch", "곰 네모 파우치", "충전기를 넣어 둔 파우치.", 12, 0.93, "fabric", 1, B64],
+  ["white_rounded_pouch", "흰 파우치", "화장품이 들어 있다.", 13, 1.32, "fabric", 1, B64],
+  ["bear_face_pouch", "곰 얼굴 파우치", "귀가 달린 파우치.", 14, 1.29, "fabric", 1, B64],
+  ["bear_zip_pouch", "곰 지퍼 파우치", "지퍼가 반쯤 열려 있다.", 14, 1.18, "fabric", 1, B64],
+  ["lavender_rectangular_case", "보라 필통", "침대에서 공부하려 했다.", 14, 1.53, "plastic", 1, B64],
+  ["pink_rectangular_case", "분홍 안경집", "안경은 쓰고 잠들었다.", 14, 1.53, "plastic", 1, B64],
+  ["coiled_cable", "충전 케이블", "침대 머리맡의 필수품.", 14, 2, "plastic", 1, B64, { flat: true }],
+  ["black_smartphone", "검은 휴대폰", "알람이 다섯 개 맞춰져 있다.", 15, 0.79, "plastic", 1, B64],
+  ["pink_flower_phone", "꽃 휴대폰", "꽃무늬 케이스.", 15, 0.78, "plastic", 1, B64],
+  ["purple_phone", "보라 휴대폰", "배터리 3%.", 15, 0.81, "plastic", 1, B64],
+  ["pink_slim_case", "분홍 슬림 케이스", "볼펜 하나 들어가는 크기.", 15, 0.43, "plastic", 1, B64],
+  ["pink_phone_with_charm", "참 달린 휴대폰", "참이 휴대폰보다 무겁다.", 16, 0.93, "plastic", 1, B64],
+  ["pink_bear_face_cushion", "곰 미니 쿠션", "손바닥만 한 쿠션.", 16, 1.45, "fabric", 1, B64],
+  ["yellow_check_folded_cloth", "노란 체크 손수건", "곱게 개어 두었다.", 16, 1.04, "fabric", 1, B64, { flat: true }],
+  ["bear_notebook", "곰 수첩", "일기장. 열어 보지 마세요.", 18, 0.79, "paper", 1, B64],
+  // ── 4단계 (인형만 한 먼지 35~55 cm) ──
+  ["bear_power_bank_cream", "크림 곰 보조배터리", "충전하다 같이 잠들었다.", 14, 0.65, "plastic", 1, B128, { zones: BZ_BIG }],
+  ["bear_power_bank_peach", "복숭아 곰 보조배터리", "두 개 있으면 마음이 든든하다.", 14, 0.57, "plastic", 1, B128, { zones: BZ_BIG }],
+  ["bear_pen", "곰 볼펜", "누워서 쓰면 잉크가 안 나온다.", 15, 0.92, "plastic", 1, B128, { zones: BZ_BIG, flat: true }],
+  ["pink_calculator", "분홍 계산기", "용돈 계산 중이었다.", 17, 0.68, "plastic", 1, B128, { zones: BZ_BIG }],
+  ["pink_snack_box", "과자 상자", "반쯤 남은 막대 과자.", 20, 0.79, "paper", 1, B128, { zones: BZ_BIG }],
+  ["bear_hand_mirror", "곰 손거울", "자기 전에 한 번 더 본다.", 22, 0.66, "plastic", 1, B128, { zones: BZ_BIG }],
+  ["headphones", "헤드폰", "음악 듣다 잠든 흔적.", 22, 0.89, "plastic", 1, B128, { zones: BZ_BIG }],
+  ["pink_bunny_sleep_mask", "토끼 수면 안대", "아침에 보면 늘 이마에 있다.", 22, 1.78, "fabric", 1, B128, { zones: BZ_BIG, flat: true }],
+  ["pink_check_pencil_case", "체크 필통", "펜이 가득해서 무겁다.", 24, 1.84, "fabric", 1, B128, { zones: BZ_BIG }],
+  ["water_bottle_tilted", "누운 물병", "뚜껑은 잘 닫혀 있다. 다행히.", 24, 0.41, "plastic", 1, B128, { zones: BZ_BIG }],
+  ["water_bottle_upright", "물병", "자다 깨서 마시는 물.", 24, 0.44, "plastic", 1, B128, { zones: BZ_BIG }],
+  ["honey_snack_bag", "꿀 과자 봉지", "부스러기의 원흉.", 26, 1.09, "paper", 1, B128, { zones: BZ_BIG }],
+  ["purple_bunny_notebook", "토끼 공책", "엎어 놓고 잠들었다.", 26, 0.87, "paper", 1, B128, { zones: BZ_BIG, flat: true }],
+  ["notebook_stack", "공책 더미", "시험 기간의 흔적.", 28, 0.91, "paper", 1, B128, { zones: BZ_BIG }],
+  ["pink_check_folded_cloth", "분홍 체크 잠옷", "곱게 개어 놓았다.", 30, 0.9, "fabric", 1, B128, { spots: [[112, 150, 0.1]], flat: true }],
+  ["white_folded_clothing", "흰 티셔츠", "내일 입을 옷.", 32, 0.82, "fabric", 1, B128, { spots: [[26, 172, -0.1]], flat: true }],
+  ["bunny_face_cushion", "토끼 얼굴 쿠션", "베개 옆 단짝.", 32, 0.93, "fabric", 1, B128, { spots: [[108, 82, 0.15]], flat: true }],
+  ["navy_folded_clothing", "남색 후드티", "개긴 했는데 넣지는 않았다.", 34, 0.94, "fabric", 1, B128, { spots: [[62, 168, 0.05]], flat: true }],
+  // ── 5단계 (침대의 지배자 55~80 cm) ──
+  ["rabbit_shaped_pillow", "토끼 베개", "귀가 베개보다 길다.", 40, 1.23, "fabric", 1, B128, { spots: [[24, 92, 0.2]], flat: true }],
+  ["teddy_bear", "곰인형", "매일 밤 같이 자는 곰.", 42, 0.78, "fabric", 1, B128, { spots: [[68, 58, 0]] }],
+  ["snack_tote_bag", "과자 에코백", "편의점에서 사 온 간식 가득.", 44, 1.08, "fabric", 1, B128, { spots: [[30, 132, -0.15]] }],
+  ["pillow_pink_flower", "꽃무늬 쿠션", "등받이용 쿠션.", 40, 1.18, "fabric", 1, B128, { spots: [[110, 46, -0.2]], flat: true }],
+  ["cream_folded_blanket", "크림 담요", "발끝에 개어 둔 담요.", 46, 1.9, "fabric", 1, B128, { spots: [[100, 176, 0]], flat: true }],
+  ["floral_bolster", "꽃무늬 바디필로우", "안고 자는 긴 베개.", 48, 0.27, "fabric", 1, B128, { spots: [[126, 118, 0]], flat: true }],
+  ["pillow_navy", "남색 베개", "푹 꺼진 베개.", 46, 1.29, "fabric", 1, B128, { spots: [[36, 40, 0.25]], flat: true }],
+  ["pillow_lavender", "라벤더 베개", "라벤더 향이 난다.", 46, 1.23, "fabric", 1, B128, { spots: [[25, 17, 0]], flat: true }],
+  ["pillow_lilac", "연보라 베개", "제일 폭신한 베개.", 46, 1.21, "fabric", 1, B128, { spots: [[68, 15, 0]], flat: true }],
+  ["pillow_blue", "하늘 베개", "여름용 시원한 베개.", 46, 1.27, "fabric", 1, B128, { spots: [[111, 17, 0]], flat: true }],
+  // ── 숨은 보물 3개 (베개 밑·구석) ──
+  ["earbud_right", "이어폰 오른쪽", "드디어 찾았다! 한 짝만 남은 이어폰.", 3.2, 0.63, "plastic", 1, B32, { rare: true, spots: [[64, 20, 0.4]] }],
+  ["crescent_moon_charm", "초승달 참", "꿈속에서 떨어진 달 조각.", 4, 1.07, "metal", 1, B32, { rare: true, spots: [[131, 186, 0]] }],
+  ["bear_keychain", "곰 열쇠고리", "집 열쇠가 달려 있다! 큰일 날 뻔.", 5, 0.63, "metal", 1, B32, { rare: true, spots: [[6, 120, 0.3]] }],
+];
+const BED_ITEMS = buildItems(BED_ROWS, "bed_", (L) => L < 3 ? BZ_TINY : L < 7 ? BZ_SMALL : BZ_MID,
+  (id, mat, extra) => !!extra.flat || (mat === "paper" && !["notebook_stack", "pink_snack_box", "honey_snack_bag", "bear_notebook"].includes(id)));
+const ITEMS = [...DESK_ITEMS, ...BED_ITEMS]; // 텍스처·그림 불러오기는 모든 스테이지 물건을 한 번에
 const ITEM_BY_ID = Object.fromEntries(ITEMS.map(i => [i.id, i]));

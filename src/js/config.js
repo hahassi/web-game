@@ -15,9 +15,15 @@ function assetUrl(path) {
 }
 // 디자이너 책상 이미지 폴더 (크기 폴더: 16x16 / 32x32 / 64x64 / 128x128)
 const DESK_ART = "items/[ IMG ]/room1/desk/";
+const BED_ART = "items/[ IMG ]/room1/bed/";
+const BOARD_ART = "rooms/furniture/[ reference ]/";
 // 게임 텍스처 키 → public/assets 안의 파일 (물건은 js/data/items.js 의 src 로 연결)
-// 파일이 없으면 코드로 그린 더미가 나옴 (desk_top, desk_shelf, bear_mousepad 는 아직 그림 없음)
+// 파일이 없으면 코드로 그린 더미가 나옴 (desk_shelf, bear_mousepad 는 아직 그림 없음)
 const ASSET_FILES = {
+  board_desk: BOARD_ART + "room1_deck.png",  // 책상 상판 (스테이지 1 바닥)
+  board_bed: BOARD_ART + "room1_bed.png",    // 침대 틀 + 시트 (스테이지 2 바닥)
+  deco_duvet_cream: BED_ART + "128x128/cream_duvet.png",
+  deco_duvet_blue: BED_ART + "128x128/blue_check_duvet.png",
   floor_desk: "rooms/floors/desk_top.png",
   furn_shelf: "rooms/furniture/desk_shelf.png",
   furn_laptop: DESK_ART + "128x128/laptop.png",
@@ -27,7 +33,7 @@ const ASSET_FILES = {
 };
 // 플레이어 이미지 규격: 몸통·눈 모두 256×256 정사각형, 눈은 몸통 위에 그대로 겹침
 // circle = 몸통 원 지름 / 이미지 폭, centerY = 원 중심 높이, eyesY = 눈 중심 높이 (이미지 높이 대비)
-const PLAYER_ART = { circle: 0.95, centerY: 0.48, eyesY: 0.486 };
+const PLAYER_ART = { circle: 0.88, centerY: 0.48, eyesY: 0.486 }; // circle: 털끝 말고 꽉 찬 몸통 기준(실측 반지름 0.44) → 충돌 원과 보이는 몸이 딱 맞음
 // 최대 확대 한계: 화면 폭이 이보다 좁아지지 않음 (작은 그림이 크게 늘어나 흐려지는 것 방지)
 const MIN_VIEW_CM = 40;
 const DEFAULTS = {
@@ -56,10 +62,5 @@ let rollMode = "sphere";
 let continueAfterGoal = false;
 let debugDraw = false;
 
-const SIZE_STAGES = [
-  { name: "먼지 톨", min: 0 },
-  { name: "먼지 공", min: 3 },
-  { name: "책상 구석 덩어리", min: 10 },
-  { name: "잡동사니 덩어리", min: 15 },
-  { name: "책상의 최강자", min: 25 },
-];
+// 크기 단계 이름은 스테이지마다 다름 (stages.js 의 sizes). 스테이지를 고르면 바뀜
+let SIZE_STAGES = [];

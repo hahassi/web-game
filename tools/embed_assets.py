@@ -6,8 +6,8 @@ import base64, json, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASE = ROOT / "public" / "assets"
 OUT = ROOT / "src" / "js" / "data" / "embedded_assets.js"
-# 게임이 읽는 폴더만 담음 (스테이지가 늘면 여기에 폴더 추가)
-INCLUDE = ["player", "items/[ IMG ]/room1/desk", "rooms", "audio/sfx"]
+# 게임이 읽는 폴더·파일만 담음 (스테이지가 늘면 여기에 추가)
+INCLUDE = ["player", "items/[ IMG ]/room1/desk", "items/[ IMG ]/room1/bed", "rooms/furniture/[ reference ]/room1_deck.png", "rooms/furniture/[ reference ]/room1_bed.png", "audio/sfx"]
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg"}
 
 data = {}
@@ -15,7 +15,7 @@ for folder in INCLUDE:
     d = BASE / folder
     if not d.exists():
         continue
-    for f in sorted(d.rglob("*")):
+    for f in ([d] if d.is_file() else sorted(d.rglob("*"))):  # 폴더 또는 파일 하나
         mime = MIME.get(f.suffix.lower())
         if f.is_file() and mime:
             key = f.relative_to(BASE).as_posix()

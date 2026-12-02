@@ -30,37 +30,55 @@ class GameScene extends Phaser.Scene {
     this.hasPlayerArt = this.textures.exists("player_body") && this.textures.exists("player_eyes");
     makeTextures(this);
     this.eyeSplit = this.hasPlayerArt ? splitEyes(this, "player_eyes") : null; // 검은동자만 따로 움직이도록 분리
+    this.setStage(1);
     refreshMenu();
     this.cameras.main.setBackgroundColor("#d9b8a8");
     this.gfxDebug = this.add.graphics().setDepth(100);
     this.resetStage();
     this.state = "MENU"; Game.state = "MENU";
     
-    this.cameras.main.centerOn(STAGE1.w * S / 2, STAGE1.h * S / 2);
+    this.cameras.main.centerOn(this.stage.w * S / 2, this.stage.h * S / 2);
     this.scale.on("resize", () => {});
   }
 
-  /* ---------- 책상 (상판, 책꽂이, 노트북, 스탠드) : 판마다 새로 만듦 (엔딩에서 무너지므로) ---------- */
+  // 스테이지 고르기 (1 = 책상, 2 = 침대). 크기 단계 이름도 스테이지 것으로 바꿈
+  setStage(no) {
+    this.stage = STAGES.find(s => s.no === no) || STAGE1;
+    SIZE_STAGES = this.stage.sizes;
+  }
+
+  /* ---------- 판 (바닥 그림, 가구) : 판마다 새로 만듦 (엔딩에서 무너지므로) ---------- */
   buildDesk() {
     if (this.deskObjs) this.deskObjs.forEach(o => o.destroy());
-    const R = STAGE1, objs = this.deskObjs = [], add = (o) => { objs.push(o); return o; };
-    // 방(책상 아래 바닥 + 뒤 벽): 무너지지 않음
+    const R = this.stage, objs = this.deskObjs = [], add = (o) => { objs.push(o); return o; };
+    // 방(판 아래 바닥 + 뒤 벽): 무너지지 않음. 스테이지가 바뀌면 다시 그림
+    if (this.roomBg && this.roomBgFor !== R) { this.roomBg.destroy(); this.roomBg = null; }
     if (!this.roomBg) {
-      const g = this.roomBg = this.add.graphics().setDepth(0);
-      g.fillStyle(0xd9b8a8, 1).fillRect(-300 * S, -200 * S, (R.w + 600) * S, (R.h + 600) * S); // 책상 아래 바닥
-      g.fillStyle(0xfbeee6, 1).fillRect(-300 * S, -200 * S, (R.w + 600) * S, 198 * S);       // 벽지
-      g.fillStyle(0xf6dbe4, 1); for (let x = -300; x < R.w + 300; x += 12) g.fillRect(x * S, -200 * S, 5 * S, 198 * S); // 줄무늬
-      g.fillStyle(0xe9c9d3, 1).fillRect(-300 * S, -10 * S, (R.w + 600) * S, 8 * S);
+      const g = this.roomBg = this.add.graphics().setDepth(0); this.roomBgFor = R;
+      g.fillStyle(R.room.floor, 1).fillRect(-300 * S, -200 * S, (R.w + 600) * S, (R.h + 600) * S); // 판 아래 바닥
+      if (R.room.wall) {
+        g.fillStyle(0xfbeee6, 1).fillRect(-300 * S, -200 * S, (R.w + 600) * S, 198 * S);       // 벽지
+        g.fillStyle(0xf6dbe4, 1); for (let x = -300; x < R.w + 300; x += 12) g.fillRect(x * S, -200 * S, 5 * S, 198 * S); // 줄무늬
+        g.fillStyle(0xe9c9d3, 1).fillRect(-300 * S, -10 * S, (R.w + 600) * S, 8 * S);
+      } else { // 나무 마루
+        g.fillStyle(0xdcbca8, 1); for (let y = -200; y < R.h + 300; y += 16) g.fillRect(-300 * S, y * S, (R.w + 600) * S, 0.6 * S);
+      }
     }
-    const edge = add(this.add.graphics().setDepth(0));
-    edge.fillStyle(0x8a4f5e, 0.25).fillRect(4 * S, 8 * S, R.w * S, (R.h + 6) * S);
-    edge.fillStyle(0xd09257, 1).fillRect(-1.5 * S, -1 * S, (R.w + 3) * S, (R.h + 2) * S);
-    edge.fillStyle(0xb27840, 1).fillRect(-1.5 * S, (R.h + 1) * S, (R.w + 3) * S, 5 * S);
-    // 상판은 왼쪽·오른쪽 두 장 (엔딩에서 가운데가 꺾이며 무너짐)
-    // 상판 그림이 고해상도(40px/cm)면 0.25배로 깔아서 확대해도 선명하게
-    const ts = this.textures.exists("art_floor_desk") ? 1 : 0.25;
-    this.deskL = add(this.add.tileSprite(0, 0, R.w / 2 * S, R.h * S, "floor_desk").setOrigin(0).setDepth(0).setTileScale(ts));
-    this.deskR = add(this.add.tileSprite(R.w * S, 0, R.w / 2 * S, R.h * S, "floor_desk").setOrigin(1, 0).setDepth(0).setTileScale(ts).setTilePosition(R.w / 2 * S / ts, 0));
+    // 바닥 그림은 왼쪽·오른쪽 두 장 (엔딩에서 가운데가 꺾이며 무너짐)
+    if (this.textures.exists("art_" + R.board.tex)) {
+      // 디자이너 판 그림: 그림 속 src 영역이 놀이판 (0,0)~(w,h)에 오도록 전체 그림을 늘려 놓음 (틀·그림자는 판 밖으로)
+      const [sx, sy, sw, sh] = R.board.src, kx = R.w / sw, ky = R.h / sh, img = this.textures.get(R.board.tex).getSourceImage();
+      const mid = sx + sw / 2, W = img.width, H = img.height;
+      this.deskL = add(this.add.image(-sx * kx * S, -sy * ky * S, R.board.tex).setOrigin(0).setScale(kx * S, ky * S).setCrop(0, 0, mid, H).setDepth(0));
+      this.deskR = add(this.add.image((W - sx) * kx * S, -sy * ky * S, R.board.tex).setOrigin(1, 0).setScale(kx * S, ky * S).setCrop(mid, 0, W - mid, H).setDepth(0));
+    } else { // 그림이 없으면 코드로 그린 원목
+      const edge = add(this.add.graphics().setDepth(0));
+      edge.fillStyle(0x8a4f5e, 0.25).fillRect(4 * S, 8 * S, R.w * S, (R.h + 6) * S);
+      edge.fillStyle(0xd09257, 1).fillRect(-1.5 * S, -1 * S, (R.w + 3) * S, (R.h + 2) * S);
+      edge.fillStyle(0xb27840, 1).fillRect(-1.5 * S, (R.h + 1) * S, (R.w + 3) * S, 5 * S);
+      this.deskL = add(this.add.tileSprite(0, 0, R.w / 2 * S, R.h * S, "floor_desk").setOrigin(0).setDepth(0).setTileScale(0.25));
+      this.deskR = add(this.add.tileSprite(R.w * S, 0, R.w / 2 * S, R.h * S, "floor_desk").setOrigin(1, 0).setDepth(0).setTileScale(0.25).setTilePosition(R.w / 2 * S / 0.25, 0));
+    }
     for (const d of R.decor) add(this.add.image(d.x * S, d.y * S, d.tex).setDisplaySize(d.w * S, d.h * S).setDepth(d.depth));
     this.furniture = [];
     for (const f of R.furniture) {
@@ -72,6 +90,7 @@ class GameScene extends Phaser.Scene {
         for (const e of f.extras || []) o.fade.push(add(this.add.image((e.x + e.w / 2) * S, (e.y + e.h / 2) * S, e.tex).setDisplaySize(e.w * S, e.h * S).setDepth(40.5)));
         o.box = [f.x, f.y, f.w, f.h];
       } else if (f.kind === "solid") {
+        const ti = this.textures.get(f.tex).getSourceImage(); o.h = f.h = +(f.w * ti.height / ti.width).toFixed(1); // 충돌 상자 = 그림 비율
         add(this.add.rectangle((f.x + 2) * S, (f.y + 3) * S, f.w * S, f.h * S, 0x000000, 0.18).setOrigin(0).setDepth(3));
         add(this.add.image((f.x + f.w / 2) * S, (f.y + f.h / 2) * S, f.tex).setDisplaySize(f.w * S, f.h * S).setDepth(3));
       } else { // solidCircle (스탠드): 받침 위치에 맞춰 그림 전체를 놓음
@@ -95,7 +114,7 @@ class GameScene extends Phaser.Scene {
     if (this.items) for (const it of this.items) it.spr.destroy();
     if (this.attached) for (const a of this.attached) a.spr.destroy();
     if (this.ball) { this.ball.body.destroy(); this.ball.shadow.destroy(); this.ball.eyes.forEach(e => e.destroy()); }
-    const R = STAGE1;
+    const R = this.stage;
     this.items = []; this.attached = [];
     this.time0 = 0;
     this.timeLeft = CFG.timeLimit;
@@ -125,7 +144,7 @@ class GameScene extends Phaser.Scene {
     const bigs = [];
     const underBig = (x, y, L) => this.items.some(o => o.L > L * 1.5 && itemRectDist(o, x, y).d < L / 2 + 1);
     const order = (d) => (d.spots ? 1000 : 0) + itemL(d);
-    for (const def of [...ITEMS].sort((a, c) => order(c) - order(a))) { // 자리 정해진 것 → 큰 것부터 배치
+    for (const def of [...R.items].sort((a, c) => order(c) - order(a))) { // 자리 정해진 것 → 큰 것부터 배치
       for (let n = 0; n < def.count; n++) {
         let x, y, tries = 0, L = itemL(def), pad = L / 2 + 1;
         do {
@@ -164,14 +183,17 @@ class GameScene extends Phaser.Scene {
   }
 
   /* ---------- 상태 전환 ---------- */
-  startGame() {
+  startGame(no) {
+    if (no) this.setStage(no); // no 없으면 지금 스테이지 다시
+    $("escTitle").textContent = this.stage.text.clear;
+    $("resStarNote").innerHTML = `★ ${this.stage.goal} cm 달성 &nbsp; ★ ${Math.round(this.stage.goal * 1.5)} cm 달성 &nbsp; ★ 숨은 보물 3개 찾기`;
     Sfx.init(); if (Sfx.ctx && Sfx.ctx.state === "suspended") Sfx.ctx.resume();
     this.resetStage();
     Input.zoomMul = 1;
     hideEscape();
     this.state = "PLAYING"; Game.state = "PLAYING";
     UI.show("menu", false); UI.show("result", false); UI.show("pause", false); UI.show("hud", true); UI.show("dash", true);
-    $("barStart").textContent = `${STAGE1.startD} cm`; $("barGoal").textContent = `목표 ${STAGE1.goal} cm`;
+    $("barStart").textContent = `${this.stage.startD} cm`; $("barGoal").textContent = `목표 ${this.stage.goal} cm`;
     this.cameras.main.setZoom(this.targetZoom());
     UI.banner("굴려라!", "작은 것부터 붙여 보세요");
   }
@@ -189,7 +211,7 @@ class GameScene extends Phaser.Scene {
   finish(clear) {
     this.state = "RESULT"; Game.state = "RESULT";
     UI.show("dash", false); $("stick").hidden = true;
-    const D = this.finalD || this.ball.D, goal = STAGE1.goal, rares = this.stats.rares.size, remain = clear ? Math.max(0, Math.floor(this.timeLeft)) : 0;
+    const D = this.finalD || this.ball.D, goal = this.stage.goal, rares = this.stats.rares.size, remain = clear ? Math.max(0, Math.floor(this.timeLeft)) : 0;
     const parts = [
       ["최종 지름", `${D.toFixed(1)} cm × 10`, Math.round(D * 10)],
       ["붙인 물건", `${this.stats.count}개`, this.stats.count],
@@ -198,13 +220,15 @@ class GameScene extends Phaser.Scene {
     ];
     const score = parts.reduce((s, p) => s + p[2], 0);
     const stars = [clear, D >= goal * 1.5, rares >= 3];
-    $("resTitle").textContent = clear ? "책상 붕괴!" : "시간 종료";
-    $("resSub").textContent = clear ? `${D.toFixed(1)} cm까지 커져서 책상을 무너뜨렸어요.` : `${(goal - D).toFixed(1)} cm 모자랐어요. 다음엔 큰 물건부터 노려 보세요.`;
+    $("resTitle").textContent = clear ? this.stage.text.clear : "시간 종료";
+    $("resEyebrow").textContent = `스테이지 ${this.stage.no} · ${this.stage.name}`;
+    $("btnNext").hidden = !(clear && STAGES.some(s => s.no === this.stage.no + 1));
+    $("resSub").textContent = clear ? `${D.toFixed(1)} cm까지 커져서 ${this.stage.text.obj} 무너뜨렸어요.` : `${(goal - D).toFixed(1)} cm 모자랐어요. 다음엔 큰 물건부터 노려 보세요.`;
     $("resStars").innerHTML = stars.map(s => `<span class="${s ? "on" : ""}">★</span>`).join("");
     $("resScore").innerHTML = parts.map(p => `<span>${p[0]} <span class="note">${p[1]}</span></span><b>${p[2].toLocaleString()}</b>`).join("") + `<span class="total">점수</span><b class="total">${score.toLocaleString()}</b>`;
-    const save = Save.load(); const r1 = save.stage1 || { best: 0, stars: [false, false, false], codex: [] };
+    const save = Save.load(), key = this.stage.key; const r1 = save[key] || { best: 0, stars: [false, false, false], codex: [] };
     r1.best = Math.max(r1.best, score); r1.stars = r1.stars.map((s, i) => s || stars[i]);
-    r1.codex = Array.from(new Set([...(r1.codex || []), ...this.stats.seen])); save.stage1 = r1; Save.save(save);
+    r1.codex = Array.from(new Set([...(r1.codex || []), ...this.stats.seen])); save[key] = r1; Save.save(save);
     clear ? Sfx.win() : Sfx.lose();
     setTimeout(() => { if (this.state !== "RESULT") return; UI.show("result", true); $("btnAgain").focus(); }, 300);
   }
@@ -217,7 +241,7 @@ class GameScene extends Phaser.Scene {
     const b = this.ball, cam = this.cameras.main;
     this.finalD = b.D; b.vx = b.vy = 0;
     this.ending = { t: 0, z0: cam.zoom, x0: cam.midPoint.x / S, y0: cam.midPoint.y / S, tick: -1, fell: false, done: false };
-    UI.banner("목표 달성!", "어? 책상이 흔들려요…");
+    UI.banner("목표 달성!", `어? ${this.stage.text.subj} 흔들려요…`);
     Sfx.win();
   }
   puff(x, y, size, rise, dur) {
@@ -226,7 +250,7 @@ class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: p, alpha: { from: 0.9, to: 0 }, y: (y - rise) * S, scaleX: p.scaleX * 1.9, scaleY: p.scaleY * 1.9, duration: dur, ease: "Quad.easeOut", onComplete: () => { this.puffs.delete(p); p.destroy(); } });
   }
   stepEnding(dt) {
-    const e = this.ending, cam = this.cameras.main, R = STAGE1, SHAKE = 3.0;
+    const e = this.ending, cam = this.cameras.main, R = this.stage, SHAKE = 3.0;
     e.t += dt;
     if (e.t < SHAKE) {
       const k = e.t / SHAKE, tick = Math.floor(e.t * 7);
@@ -254,9 +278,9 @@ class GameScene extends Phaser.Scene {
     }
   }
   collapse() {
-    const cam = this.cameras.main, R = STAGE1, CX = R.w / 2 * S;
+    const cam = this.cameras.main, R = this.stage, CX = R.w / 2 * S;
     cam.setRotation(0); cam.shake(900, 0.03); cam.flash(220, 240, 228, 210);
-    UI.banner("와르르!", "책상이 무너졌어요");
+    UI.banner("와르르!", `${this.stage.text.subj} 무너졌어요`);
     Sfx.pop(); Sfx.bump(1.2);
     const fall = (o, side, delay, ang) => this.tweens.add({ targets: o, y: o.y + (110 + Math.random() * 90) * S, x: o.x + side * (8 + Math.random() * 30) * S, angle: o.angle + ang, duration: 1000 + Math.random() * 400, delay, ease: "Quad.easeIn" });
     // 상판: 가운데가 꺾이며 양쪽이 안쪽으로 기울어 떨어짐
@@ -270,7 +294,7 @@ class GameScene extends Phaser.Scene {
 
   deskFitCm() { // 책상 전체가 화면에 들어오는 화면 폭(cm)
     const aspect = this.scale.width / this.scale.height;
-    return Math.max(STAGE1.w * 1.1, STAGE1.h * 1.22 * aspect);
+    return Math.max(this.stage.w * 1.1, this.stage.h * 1.22 * aspect);
   }
   // 화면 폭 = 지름 × viewMul. 단 그림이 원본보다 너무 크게 늘어나 흐려지지 않게 최소 MIN_VIEW_CM 까지만 확대
   baseViewCm() { return Math.min(Math.max(this.ball.D * CFG.viewMul, MIN_VIEW_CM), this.deskFitCm()); }
@@ -291,22 +315,22 @@ class GameScene extends Phaser.Scene {
     if (this.state === "ENDING") {
       this.stepEnding(dt);
       // 엔딩 진행도에 맞춰 방 전체가 보이게 줌아웃 (1.2초 동안)
-      const e = this.ending, fz = Math.min(this.scale.width / (STAGE1.w * 1.15 * S), this.scale.height / (STAGE1.h * 1.45 * S));
+      const e = this.ending, fz = Math.min(this.scale.width / (this.stage.w * 1.15 * S), this.scale.height / (this.stage.h * 1.45 * S));
       const k = clamp(e.t / 1.2, 0, 1), sm = k * k * (3 - 2 * k);
       cam.setZoom(e.z0 + (fz - e.z0) * sm);
-      cam.centerOn((e.x0 + (STAGE1.w / 2 - e.x0) * sm) * S, (e.y0 + (STAGE1.h / 2 - e.y0) * sm) * S);
+      cam.centerOn((e.x0 + (this.stage.w / 2 - e.x0) * sm) * S, (e.y0 + (this.stage.h / 2 - e.y0) * sm) * S);
     } else if (this.state !== "MENU") {
       const tz = this.targetZoom();
       cam.setZoom(cam.zoom + (tz - cam.zoom) * Math.min(1, dt * 3.2));
       // 먼지뭉치를 따라가되 책상 밖이 많이 보이지 않게 중심을 제한 (화면이 책상보다 크면 책상 가운데)
       const vw = this.scale.width / (cam.zoom * S), vh = this.scale.height / (cam.zoom * S), m = 6, bb = this.ball;
-      const cx = vw >= STAGE1.w + 2 * m ? STAGE1.w / 2 : clamp(bb.x, vw / 2 - m, STAGE1.w - vw / 2 + m);
-      const cy = vh >= STAGE1.h + 2 * m ? STAGE1.h / 2 : clamp(bb.y, vh / 2 - m, STAGE1.h - vh / 2 + m);
+      const cx = vw >= this.stage.w + 2 * m ? this.stage.w / 2 : clamp(bb.x, vw / 2 - m, this.stage.w - vw / 2 + m);
+      const cy = vh >= this.stage.h + 2 * m ? this.stage.h / 2 : clamp(bb.y, vh / 2 - m, this.stage.h - vh / 2 + m);
       const mx = cam.midPoint.x / S, my = cam.midPoint.y / S, kk = Math.min(1, dt * 8);
       cam.centerOn((mx + (cx - mx) * kk) * S, (my + (cy - my) * kk) * S);
     } else {
-      const tz = Math.min(this.scale.width / (STAGE1.w * S * 1.1), this.scale.height / (STAGE1.h * S * 1.25));
-      cam.setZoom(tz); cam.centerOn(STAGE1.w * S / 2, STAGE1.h * S / 2 + 10 * S);
+      const tz = Math.min(this.scale.width / (this.stage.w * S * 1.1), this.scale.height / (this.stage.h * S * 1.25));
+      cam.setZoom(tz); cam.centerOn(this.stage.w * S / 2, this.stage.h * S / 2 + 10 * S);
     }
     this.syncBall(dt);
     this.updateCovers();
@@ -320,7 +344,7 @@ class GameScene extends Phaser.Scene {
     this.timeLeft -= dt;
     if (!this.hurried && this.timeLeft <= 30) { this.hurried = true; UI.banner("30초 남음!", "서둘러요"); }
     if (this.hurried && Math.ceil(this.timeLeft) !== this._lastTick && this.timeLeft <= 10) { this._lastTick = Math.ceil(this.timeLeft); Sfx.tick(); }
-    if (this.timeLeft <= 0) { this.timeLeft = 0; this.updateHud(); if (b.D >= STAGE1.goal) this.startEnding(); else this.finish(false); return; }
+    if (this.timeLeft <= 0) { this.timeLeft = 0; this.updateHud(); if (b.D >= this.stage.goal) this.startEnding(); else this.finish(false); return; }
 
     // 이동(관성): 몸집이 클수록 최고 속도↑, 가속·방향 전환↓
     const maxSpd = CFG.speed * (8 * Math.pow(b.D, 0.8) + 6);
@@ -358,8 +382,8 @@ class GameScene extends Phaser.Scene {
       if (vn < 0) { b.vx -= 1.25 * vn * nx; b.vy -= 1.25 * vn * ny; hardest = Math.max(hardest, -vn); }
     };
     // 벽
-    if (b.x - R < 0) hit(1, 0, R - b.x); if (b.x + R > STAGE1.w) hit(-1, 0, b.x + R - STAGE1.w);
-    if (b.y - R < 0) hit(0, 1, R - b.y); if (b.y + R > STAGE1.h) hit(0, -1, b.y + R - STAGE1.h);
+    if (b.x - R < 0) hit(1, 0, R - b.x); if (b.x + R > this.stage.w) hit(-1, 0, b.x + R - this.stage.w);
+    if (b.y - R < 0) hit(0, 1, R - b.y); if (b.y + R > this.stage.h) hit(0, -1, b.y + R - this.stage.h);
     // 가구
     const circ = (cx, cy, cr) => { const dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy); if (d < R + cr && d > 1e-6) hit(dx / d, dy / d, R + cr - d); };
     const rect = (x, y, w, h) => {
@@ -386,11 +410,11 @@ class GameScene extends Phaser.Scene {
       if (Math.abs(b.x - it.x) > reach || Math.abs(b.y - it.y) > reach) continue;
       const q = itemRectDist(it, b.x, b.y); // 실제 모양(회전된 사각형)까지의 거리
       if (it.L <= lim) {
-        if (q.d < R * 1.1 && now >= it.pickAt) { this.items.splice(i, 1); this.absorb(it); }
+        if (q.d < R * 1.03 && now >= it.pickAt) { this.items.splice(i, 1); this.absorb(it); }
       } else if (q.d < R) {
         if (it.L <= b.D * CFG.pushRatio) { // 아직 못 붙이지만 밀 수는 있는 크기: 물건이 밀려남
           const pen = R - q.d;
-          it.x = clamp(it.x - q.nx * pen * 0.85, it.L / 2, STAGE1.w - it.L / 2); it.y = clamp(it.y - q.ny * pen * 0.85, it.L / 2, STAGE1.h - it.L / 2);
+          it.x = clamp(it.x - q.nx * pen * 0.85, it.L / 2, this.stage.w - it.L / 2); it.y = clamp(it.y - q.ny * pen * 0.85, it.L / 2, this.stage.h - it.L / 2);
           it.spr.setPosition(it.x * S, it.y * S);
           b.x += q.nx * pen * 0.15; b.y += q.ny * pen * 0.15;
           const vn = b.vx * q.nx + b.vy * q.ny; if (vn < 0) { b.vx -= vn * q.nx * 0.35; b.vy -= vn * q.ny * 0.35; }
@@ -424,7 +448,7 @@ class GameScene extends Phaser.Scene {
       this.attached.sort((p, q) => itemL(q.def) - itemL(p.def));
       for (const old of this.attached.splice(180)) old.spr.destroy();
     }
-    b.V += CFG.growth * itemVol(it.def);
+    b.V += CFG.growth * this.stage.growthMul * itemVol(it.def);
     this.setDiameter(volToD(b.V));
     this.stats.count++;
     const now = this.time.now / 1000;
@@ -445,9 +469,9 @@ class GameScene extends Phaser.Scene {
     for (let i = 0; i < n && pool.length; i++) {
       const a = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
       this.attached.splice(this.attached.indexOf(a), 1);
-      b.V = Math.max(ballVol(STAGE1.startD), b.V - CFG.growth * itemVol(a.def));
+      b.V = Math.max(ballVol(this.stage.startD), b.V - CFG.growth * this.stage.growthMul * itemVol(a.def));
       const ang = Math.random() * Math.PI * 2, dist = R * 1.4 + itemL(a.def) + 3;
-      const tx = clamp(b.x + Math.cos(ang) * dist, 2, STAGE1.w - 2), ty = clamp(b.y + Math.sin(ang) * dist, 2, STAGE1.h - 2);
+      const tx = clamp(b.x + Math.cos(ang) * dist, 2, this.stage.w - 2), ty = clamp(b.y + Math.sin(ang) * dist, 2, this.stage.h - 2);
       const it = { def: a.def, x: tx, y: ty, rot: Math.random() * 6.28, L: itemL(a.def), cr: (a.def.w + a.def.h) / 4, spr: a.spr, pickAt: this.time.now + 900 };
       a.spr.setDepth(2).setAlpha(1);
       this.tweens.add({ targets: a.spr, x: tx * S, y: ty * S, rotation: it.rot, duration: 380, ease: "Quad.easeOut" });
@@ -468,7 +492,7 @@ class GameScene extends Phaser.Scene {
       this.cameras.main.setZoom(this.cameras.main.zoom * 1.12); // 줌아웃 전에 살짝 당겼다가 놓기
     } else if (si < this.stageIdx) this.stageIdx = si;
     this.refreshTints();
-    if (!this.goalReached && D >= STAGE1.goal) {
+    if (!this.goalReached && D >= this.stage.goal) {
       this.goalReached = true;
       if (!continueAfterGoal) { this.updateHud(); this.startEnding(); }
       else { UI.banner("목표 달성!", "60 cm까지 가면 별 하나 더"); Sfx.win(); }
@@ -491,14 +515,22 @@ class GameScene extends Phaser.Scene {
 
   syncBall(dt) {
     const b = this.ball, Rpx = b.D / 2 * S, t = this.time.now / 1000;
-    const bx = b.x * S, by = b.y * S;
-    b.shadow.setPosition(bx + Rpx * 0.18, by + Rpx * 0.28).setDisplaySize(Rpx * 2.5, Rpx * 2.2);
+    // 움직임 과장: 빠를수록 통통 튀고, 가는 쪽으로 기울고, 가로·세로로 늘어남 (몸과 눈이 같이)
+    const maxSpd = CFG.speed * (8 * Math.pow(b.D, 0.8) + 6), spd = Math.hypot(b.vx, b.vy);
+    const mv = this.state === "PLAYING" ? clamp(spd / maxSpd, 0, 1.6) : 0;
+    b.mv = (b.mv || 0) + (mv - (b.mv || 0)) * Math.min(1, dt * 10); const m = b.mv;
+    const ux = spd > 1e-3 ? b.vx / spd : 0, uy = spd > 1e-3 ? b.vy / spd : 0;
+    const hop = Math.abs(Math.sin(t * 13)) * Rpx * 0.1 * Math.min(1, m);
+    const stretch = 1 + 0.22 * Math.min(1, m), sxk = 1 + (stretch - 1) * (Math.abs(ux) - Math.abs(uy)), syk = 2 - sxk;
+    const lean = ux * 0.32 * Math.min(1, m);
+    const bx = b.x * S, by = b.y * S - hop;
+    b.shadow.setPosition(b.x * S + Rpx * 0.18, b.y * S + Rpx * 0.28).setDisplaySize(Rpx * 2.5 * (1 - hop / Rpx * 0.5), Rpx * 2.2 * (1 - hop / Rpx * 0.5));
     const wob = 1 + Math.sin(t * 9) * 0.015;
     const artW = Rpx * 2 / PLAYER_ART.circle; // 디자이너 이미지 한 변 크기 (원 지름이 먼지뭉치 지름과 같아지게)
     if (this.hasPlayerArt) { // 디자이너 몸통: 정사각형, 아래에 발이 있음
-      b.body.setPosition(bx, by).setDisplaySize(artW * wob, artW / wob);
-    } else b.body.setPosition(bx, by).setDisplaySize(Rpx * 2.25 * wob, Rpx * 2.25 / wob);
-    b.body.setRotation(rollMode === "spin" ? b.spin : Math.sin(t * 0.7) * 0.05);
+      b.body.setPosition(bx, by).setDisplaySize(artW * wob * sxk, artW / wob * syk);
+    } else b.body.setPosition(bx, by).setDisplaySize(Rpx * 2.25 * wob * sxk, Rpx * 2.25 / wob * syk);
+    b.body.setRotation(rollMode === "spin" ? b.spin : Math.sin(t * 0.7) * 0.05 + lean);
     for (const a of this.attached) {
       const w = a.def.w * S, h = a.def.h * S;
       if (rollMode === "spin") {
@@ -517,11 +549,12 @@ class GameScene extends Phaser.Scene {
     const er = Rpx * 0.2, off = Rpx * 0.3, side = Rpx * 0.26;
     b.blinkT -= dt; const blink = b.blinkT < 0.12 ? 0.15 : 1; if (b.blinkT < 0) b.blinkT = 2.5 + Math.random() * 3;
     if (this.hasPlayerArt) { // 눈 이미지를 몸통과 같은 크기로 겹치고, 가는 방향으로 살짝 치우치게 + 눈 깜빡임
-      const ey = by + (PLAYER_ART.eyesY - PLAYER_ART.centerY) * artW, ex = bx + fx * Rpx * 0.1, eyY = ey + fy * Rpx * 0.07;
-      b.eyes[0].setPosition(ex, eyY).setDisplaySize(artW, artW * blink);
+      // 빠를수록 눈 전체가 가는 쪽으로 크게 쏠림
+      const ey = by + (PLAYER_ART.eyesY - PLAYER_ART.centerY) * artW * syk, ex = bx + fx * Rpx * (0.1 + 0.24 * Math.min(1, m)), eyY = ey + fy * Rpx * (0.07 + 0.18 * Math.min(1, m));
+      b.eyes[0].setPosition(ex, eyY).setDisplaySize(artW * sxk, artW * blink * syk).setRotation(lean);
       if (this.eyeSplit) { // 검은동자: 조작 방향(없으면 가던 방향)으로 눈알 표면을 따라 도로록 굴러감
         const d = this.state === "PLAYING" ? this.lookDir : null;
-        const t = d ? [d.x * 0.8, d.y * 0.8, 0.6] : [fx * 0.5, fy * 0.5, 0.87], p = b.pupil;
+        const t = d ? [d.x * 0.93, d.y * 0.93, 0.37] : [fx * 0.5, fy * 0.5, 0.87], p = b.pupil;
         const dot = clamp(p[0] * t[0] + p[1] * t[1] + p[2] * t[2], -1, 1), ang = Math.acos(dot);
         if (ang > 1e-4) { // 구면 위에서 일정 속도로 회전(slerp)
           const step = Math.min(ang, dt * 9), s = Math.sin(ang), a = Math.sin(ang - step) / s, c = Math.sin(step) / s;
@@ -530,10 +563,12 @@ class GameScene extends Phaser.Scene {
         const [qx, qy, qz] = b.pupil, E = this.eyeSplit, sc = artW / E.w, show = qz > -0.1;
         E.eyes.forEach((e, i) => {
           const travel = (e.wr - e.r * (0.55 + 0.45 * Math.max(0, qz))) * 0.98; // 검은동자가 흰자 밖으로 안 나가게
-          const px = ex + (e.ex / E.w - 0.5) * artW + qx * travel * sc;
-          const py = eyY + (e.ey / E.h - PLAYER_ART.eyesY) * artW * blink + qy * travel * sc * blink;
+          const ox = ((e.ex / E.w - 0.5) * artW + qx * travel * sc) * sxk;
+          const oy = ((e.ey / E.h - PLAYER_ART.eyesY) * artW + qy * travel * sc) * blink * syk;
+          const cl = Math.cos(lean), sl = Math.sin(lean); // 몸이 기운 만큼 같이 돌림
           const k = 0.55 + 0.45 * Math.max(0, qz); // 옆으로 돌수록 작아 보임
-          b.eyes[i + 1].setVisible(show && blink > 0.5).setPosition(px, py).setDisplaySize(e.size * sc * k, e.size * sc * k * blink);
+          b.eyes[i + 1].setVisible(show && blink > 0.5).setPosition(ex + ox * cl - oy * sl, eyY + ox * sl + oy * cl).setRotation(lean)
+            .setDisplaySize(e.size * sc * k * sxk, e.size * sc * k * blink * syk);
         });
       }
       return;
@@ -581,7 +616,7 @@ class GameScene extends Phaser.Scene {
     const tl = UI.fmtTime(this.timeLeft); if (force || tl !== this._t) { this._t = tl; $("timer").textContent = tl; $("timer").classList.toggle("hurry", this.timeLeft <= 30); }
     const ds = b.D.toFixed(1); if (force || ds !== this._d) {
       this._d = ds; $("size").innerHTML = `${ds} <small>cm</small>`;
-      const p = clamp(Math.log(b.D / STAGE1.startD) / Math.log(STAGE1.goal / STAGE1.startD), 0, 1);
+      const p = clamp(Math.log(b.D / this.stage.startD) / Math.log(this.stage.goal / this.stage.startD), 0, 1);
       $("barFill").style.width = (p * 100).toFixed(1) + "%";
       $("stageName").textContent = `${this.stageIdx + 1}단계 · ${SIZE_STAGES[this.stageIdx].name}`;
     }

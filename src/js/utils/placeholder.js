@@ -136,7 +136,19 @@ function makeTextures(scene) {
       if (it.emoji) { const fs = Math.min(w, h) * 0.72; ctx.font = `${fs}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(it.emoji, w / 2, h / 2 + fs * 0.05); }
       if (it.rare) { ctx.strokeStyle = "#e0894f"; ctx.lineWidth = o * 0.8; ctx.setLineDash([o * 1.5, o]); ctx.strokeRect(o / 2, o / 2, w - o, h - o); }
     }, { crop: it.art, cm: it.L });
+    // 그림이 있으면 충돌 상자(w, h)를 잘라 낸 그림의 실제 비율에 맞춤 (긴 변 L 은 그대로)
+    if (it.art && scene.textures.exists("art_item_" + it.id)) {
+      const im = scene.textures.get("item_" + it.id).getSourceImage(), asp = im.width / im.height;
+      it.w = +(asp >= 1 ? it.L : it.L * asp).toFixed(2); it.h = +(asp >= 1 ? it.L / asp : it.L).toFixed(2);
+    }
   }
+  // 스테이지 바닥 그림 (디자이너 그림이 없을 때만 더미)
+  for (const key of ["board_desk", "board_bed"]) canvasTex(scene, key, 1024, 1024, (ctx, w, h) => {
+    ctx.fillStyle = key === "board_bed" ? "#fbf6f2" : "#f0c48e"; ctx.fillRect(0, 0, w, h);
+  });
+  // 침대 위 이불 (그림, 충돌 없음)
+  canvasTex(scene, "deco_duvet_cream", 400, 300, (ctx, w, h) => { ctx.fillStyle = "#f7ecdf"; rr(ctx, 4, 4, w - 8, h - 8, 40); ctx.fill(); }, { crop: true, cm: 128 });
+  canvasTex(scene, "deco_duvet_blue", 520, 200, (ctx, w, h) => { ctx.fillStyle = "#a9b4e6"; rr(ctx, 4, 4, w - 8, h - 8, 30); ctx.fill(); }, { crop: true, cm: 136 });
   // 먼지뭉치 몸통: 보풀보풀한 회색 원
   canvasTex(scene, "dustball_body", 256, 256, (ctx) => {
     const g = ctx.createRadialGradient(110, 100, 10, 128, 128, 112);

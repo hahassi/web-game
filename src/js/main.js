@@ -29,7 +29,9 @@ function drawBunny(c, withItems) {
     ctx.drawImage(img("eye_pupil"), (ex - 0.035) * W, 0.46 * W, 0.07 * W, 0.07 * W);
   }
 }
-$("btnStart").onclick = () => Game.scene && Game.scene.startGame();
+$("btnStart").onclick = () => Game.scene && Game.scene.startGame(1);
+$("btnStart2").onclick = () => Game.scene && Game.scene.startGame(2);
+$("btnNext").onclick = () => Game.scene.startGame(Game.scene.stage.no + 1);
 $("btnAgain").onclick = () => Game.scene.startGame();
 $("btnRestart").onclick = () => Game.scene.startGame();
 $("btnResume").onclick = () => Game.scene.setPaused(false);

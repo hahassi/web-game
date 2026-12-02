@@ -6,7 +6,7 @@
 <title>먼지뭉치 굴리기</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
-<link rel="stylesheet" href="src/css/style.css?v=3">
+<link rel="stylesheet" href="src/css/style.css?v=4">
 </head>
 <body>
 
@@ -35,22 +35,22 @@
   <div id="escape" hidden>
     <canvas id="escapeBall" width="320" height="320" aria-label="책상을 무너뜨린 먼지뭉치"></canvas>
     <i class="floor-shadow"></i>
-    <div class="escape-title">책상 붕괴!</div>
+    <div class="escape-title" id="escTitle">책상 붕괴!</div>
   </div>
 
   <div class="overlay" id="menu">
     <div class="card menu-card">
       <canvas id="heroBall" width="320" height="320" aria-label="먼지뭉치 캐릭터"></canvas>
       <h1>먼지뭉치 굴리기</h1>
-      <p>책상 위 작은 물건부터 굴려 붙이며 커져 보세요!<br>40 cm가 되면 책상이 무너져요.</p>
+      <p>작은 물건부터 굴려 붙이며 커져 보세요!<br>목표 크기가 되면 책상이, 침대가 무너져요.</p>
       <div class="keys">
         <kbd>WASD / 방향키</kbd><span>굴리기</span>
         <kbd>Space</kbd><span>대시</span>
-        <kbd>마우스 휠</kbd><span>줌인 · 줌아웃 (책상 전체 보기)</span>
+        <kbd>마우스 휠</kbd><span>줌인 · 줌아웃 (판 전체 보기)</span>
         <kbd>Esc</kbd><span>일시정지</span>
         <kbd>터치</kbd><span>화면을 끌어서 이동</span>
       </div>
-      <div class="row"><button class="btn primary" id="btnStart">시작하기</button></div>
+      <div class="row stages"><button class="btn primary" id="btnStart">스테이지 1 · 책상 위<small>2 → 40 cm</small></button><button class="btn primary" id="btnStart2">스테이지 2 · 침대 위<small>5 → 80 cm</small></button></div>
     </div>
   </div>
 
@@ -69,8 +69,8 @@
       <p id="resSub"></p>
       <div class="stars" id="resStars"></div>
       <div class="score" id="resScore"></div>
-      <div class="note">★ 40 cm 달성 &nbsp; ★ 60 cm 달성 &nbsp; ★ 숨은 보물 3개 찾기</div>
-      <div class="row"><button class="btn primary" id="btnAgain">다시 굴리기</button><button class="btn" id="btnResMenu">메뉴</button></div>
+      <div class="note" id="resStarNote">★ 40 cm 달성 &nbsp; ★ 60 cm 달성 &nbsp; ★ 숨은 보물 3개 찾기</div>
+      <div class="row"><button class="btn primary" id="btnNext" hidden>다음 스테이지</button><button class="btn primary" id="btnAgain">다시 굴리기</button><button class="btn" id="btnResMenu">메뉴</button></div>
     </div>
   </div>
 
