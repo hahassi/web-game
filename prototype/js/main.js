@@ -1,0 +1,64 @@
+// js/main.js — Phaser 부트, 메뉴·튜닝 패널 연결
+"use strict";
+/* =====================================================================
+   부트 + UI 연결
+   ===================================================================== */
+const game = new Phaser.Game({
+  type: Phaser.AUTO, parent: "game", backgroundColor: "#2a211c",
+  scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
+  render: { antialias: true, roundPixels: false },
+  scene: [GameScene],
+});
+Game.togglePause = () => { const s = Game.scene; if (!s) return; if (s.state === "PLAYING") s.setPaused(true); else if (s.state === "PAUSED") s.setPaused(false); };
+
+// 시작 화면 캐릭터: 게임과 같은 더미 텍스처로 그림 (에셋 교체 시 같이 바뀜)
+function refreshMenu() { drawBunny($("heroBall"), true); }
+function hideEscape() { const e = $("escape"); e.classList.remove("on", "top"); e.hidden = true; $("result").classList.remove("after-escape"); }
+function drawBunny(c, withItems) {
+  const s = Game.scene; if (!s || !s.textures.exists("dustball_body")) return;
+  const ctx = c.getContext("2d"), W = c.width, img = (k) => s.textures.get(k).getSourceImage();
+  ctx.clearRect(0, 0, W, W);
+  const art = s.hasPlayerArt;
+  if (art) ctx.drawImage(img("player_body"), W * 0.1, W * 0.06, W * 0.8, W * 0.8 * 254 / 243);
+  else ctx.drawImage(img("dustball_body"), W * 0.08, W * 0.08, W * 0.84, W * 0.84);
+  const stuck = withItems ? [["item_coin", 0.22, 0.3, 0.14, 0.14, -0.4], ["item_lego", 0.66, 0.62, 0.17, 0.085, 0.6], ["item_crumb", 0.3, 0.68, 0.09, 0.07, 0.2], ["item_clip", 0.62, 0.22, 0.15, 0.05, 0.9]] : [];
+  for (const [k, x, y, w, h, r] of stuck) { ctx.save(); ctx.translate(x * W, y * W); ctx.rotate(r); ctx.drawImage(img(k), -w * W / 2, -h * W / 2, w * W, h * W); ctx.restore(); }
+  if (art) { ctx.drawImage(img("player_eyes"), W * 0.3, W * 0.33, W * 0.4, W * 0.4 * 59 / 114); return; }
+  for (const ex of [0.4, 0.6]) {
+    ctx.drawImage(img("eye_white"), (ex - 0.07) * W, 0.4 * W, 0.14 * W, 0.15 * W);
+    ctx.drawImage(img("eye_pupil"), (ex - 0.035) * W, 0.46 * W, 0.07 * W, 0.07 * W);
+  }
+}
+$("btnStart").onclick = () => Game.scene && Game.scene.startGame();
+$("btnAgain").onclick = () => Game.scene.startGame();
+$("btnRestart").onclick = () => Game.scene.startGame();
+$("btnResume").onclick = () => Game.scene.setPaused(false);
+$("btnMenu").onclick = () => Game.scene.toMenu();
+$("btnResMenu").onclick = () => Game.scene.toMenu();
+$("btnPause").onclick = () => Game.togglePause();
+$("chkMute").onchange = (e) => { Sfx.muted = e.target.checked; };
+
+/* 튜닝 패널 */
+function buildTune() {
+  $("tuneRows").innerHTML = TUNE_META.map(([k, label, min, max, step, hint]) =>
+    `<div class="tr"><label for="t_${k}">${label}</label><output id="o_${k}">${CFG[k]}</output><input type="range" id="t_${k}" min="${min}" max="${max}" step="${step}" value="${CFG[k]}">${hint ? `<small>${hint}</small>` : ""}</div>`).join("");
+  for (const [k] of TUNE_META) {
+    $("t_" + k).oninput = (e) => { CFG[k] = parseFloat(e.target.value); $("o_" + k).textContent = CFG[k]; if (k === "absorbRatio" && Game.scene && Game.scene.ball) Game.scene.refreshTints(); };
+  }
+}
+buildTune();
+let pausedByTune = false;
+function toggleTune(force) {
+  const el = $("tune"), open = force !== undefined ? force : el.hidden;
+  el.hidden = !open;
+  const s = Game.scene;
+  if (open && s && s.state === "PLAYING") { s.state = "PAUSED"; Game.state = "PAUSED"; pausedByTune = true; }
+  if (!open && s && pausedByTune && s.state === "PAUSED") { s.state = "PLAYING"; Game.state = "PLAYING"; pausedByTune = false; }
+}
+$("btnTuneClose").onclick = () => toggleTune(false);
+$("btnTuneReset").onclick = () => { CFG = Object.assign({}, DEFAULTS); buildTune(); if (Game.scene && Game.scene.ball) Game.scene.refreshTints(); };
+document.querySelectorAll("#rollSeg button").forEach(btn => btn.onclick = () => {
+  rollMode = btn.dataset.v; document.querySelectorAll("#rollSeg button").forEach(b => b.classList.toggle("on", b === btn));
+});
+$("chkContinue").onchange = (e) => { continueAfterGoal = e.target.checked; };
+$("chkDebug").onchange = (e) => { debugDraw = e.target.checked; };
