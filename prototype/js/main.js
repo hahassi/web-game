@@ -19,11 +19,11 @@ function drawBunny(c, withItems) {
   const ctx = c.getContext("2d"), W = c.width, img = (k) => s.textures.get(k).getSourceImage();
   ctx.clearRect(0, 0, W, W);
   const art = s.hasPlayerArt;
-  if (art) ctx.drawImage(img("player_body"), W * 0.1, W * 0.06, W * 0.8, W * 0.8 * 254 / 243);
+  if (art) ctx.drawImage(img("player_body"), W * 0.04, W * 0.04, W * 0.92, W * 0.92);
   else ctx.drawImage(img("dustball_body"), W * 0.08, W * 0.08, W * 0.84, W * 0.84);
   const stuck = withItems ? [["item_coin", 0.22, 0.3, 0.14, 0.14, -0.4], ["item_lego", 0.66, 0.62, 0.17, 0.085, 0.6], ["item_crumb", 0.3, 0.68, 0.09, 0.07, 0.2], ["item_clip", 0.62, 0.22, 0.15, 0.05, 0.9]] : [];
   for (const [k, x, y, w, h, r] of stuck) { ctx.save(); ctx.translate(x * W, y * W); ctx.rotate(r); ctx.drawImage(img(k), -w * W / 2, -h * W / 2, w * W, h * W); ctx.restore(); }
-  if (art) { ctx.drawImage(img("player_eyes"), W * 0.3, W * 0.33, W * 0.4, W * 0.4 * 59 / 114); return; }
+  if (art) { ctx.drawImage(img("player_eyes"), W * 0.04, W * 0.04, W * 0.92, W * 0.92); return; } // 몸통과 같은 자리에 겹침
   for (const ex of [0.4, 0.6]) {
     ctx.drawImage(img("eye_white"), (ex - 0.07) * W, 0.4 * W, 0.14 * W, 0.15 * W);
     ctx.drawImage(img("eye_pupil"), (ex - 0.035) * W, 0.46 * W, 0.07 * W, 0.07 * W);
