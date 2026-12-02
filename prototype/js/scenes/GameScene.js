@@ -8,11 +8,16 @@ const Game = { state: "MENU", scene: null, togglePause() {} };
 class GameScene extends Phaser.Scene {
   constructor() { super("Game"); }
 
-  // 디자이너 에셋: 있으면 쓰고, 없으면(로드 실패) 더미 텍스처로 대신함
+  // 디자이너 에셋: public/assets 에 파일이 있으면 쓰고, 없으면(로드 실패) 더미 텍스처로 대신함
+  // ?v= 를 붙여 브라우저 캐시를 피함 → 디자이너가 덮어쓴 파일이 새로고침만으로 반영됨
   preload() {
-    this.load.on("loaderror", () => {});
-    this.load.image("player_body", ASSET_BASE + "player/dustball_body.png");
-    this.load.image("player_eyes", ASSET_BASE + "player/dustball_eyes.png");
+    if (location.protocol === "file:") console.warn("index.html 을 직접 열면 에셋을 못 읽어요. prototype/README.md 의 로컬 서버 방법으로 여세요.");
+    this.load.on("loaderror", (f) => console.info("에셋 없음 → 더미 사용:", f.src));
+    const v = "?v=" + ASSET_VER;
+    this.load.image("player_body", ASSET_BASE + "player/dustball_body.png" + v);
+    this.load.image("player_eyes", ASSET_BASE + "player/dustball_eyes.png" + v);
+    for (const it of ITEMS) this.load.image("art_item_" + it.id, ASSET_BASE + "items/room1/" + it.id + ".png" + v);
+    for (const [key, file] of Object.entries(ASSET_FILES)) this.load.image("art_" + key, ASSET_BASE + file + v);
   }
 
   create() {
@@ -52,17 +57,25 @@ class GameScene extends Phaser.Scene {
         const inset = f.legR + 2;
         o.legs = [[f.x + inset, f.y + inset], [f.x + f.w - inset, f.y + inset], [f.x + inset, f.y + f.h - inset], [f.x + f.w - inset, f.y + f.h - inset]];
         for (const [lx, ly] of o.legs) this.add.circle(lx * S, ly * S, f.legR * S, 0x3b2a1e).setDepth(3);
-        o.sprite = this.add.image(f.x * S, f.y * S, "furn_" + f.id).setOrigin(0).setDisplaySize(f.w * S, f.h * S).setDepth(40);
+        o.sprite = this.furnImage("furn_" + f.id, f).setDepth(40);
         o.shadow = this.add.rectangle((f.x + 3) * S, (f.y + 4) * S, f.w * S, f.h * S, 0x000000, 0.18).setOrigin(0).setDepth(39);
       } else if (f.kind === "solid") {
         this.add.rectangle((f.x + 3) * S, (f.y + 4) * S, f.w * S, f.h * S, 0x000000, 0.22).setOrigin(0).setDepth(3);
-        o.sprite = this.add.image(f.x * S, f.y * S, "furn_" + (f.id === "mini_fridge" ? "fridge" : f.id)).setOrigin(0).setDisplaySize(f.w * S, f.h * S).setDepth(3);
+        o.sprite = this.furnImage("furn_" + (f.id === "mini_fridge" ? "fridge" : f.id), f).setDepth(3);
       } else {
         this.add.circle((f.x + 3) * S, (f.y + 4) * S, f.r * S, 0x000000, 0.22).setDepth(3);
         o.sprite = this.add.image(f.x * S, f.y * S, "furn_chair").setDisplaySize(f.r * 2 * S, f.r * 2 * S).setDepth(3);
       }
       this.furniture.push(o);
     }
+  }
+
+  // 가구 그림을 자리에 맞춤. 그림은 가로로 길고 방 배치는 세로로 길면(예: 옷장) 90도 돌려서 놓음
+  furnImage(key, f) {
+    const src = this.textures.get(key).getSourceImage();
+    const rotate = (src.width > src.height) !== (f.w > f.h) && f.w !== f.h;
+    const img = this.add.image((f.x + f.w / 2) * S, (f.y + f.h / 2) * S, key);
+    return rotate ? img.setAngle(90).setDisplaySize(f.h * S, f.w * S) : img.setDisplaySize(f.w * S, f.h * S);
   }
 
   /* ---------- 판 초기화 (다시하기) ---------- */

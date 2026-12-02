@@ -6,6 +6,18 @@
 const S = 10; // 1cm = 10 world px (에셋 규격과 동일)
 // 디자이너 에셋 위치. 저장소의 public/assets 를 그대로 읽으므로, 같은 파일명으로 덮어쓰면 바로 반영됨
 const ASSET_BASE = "../public/assets/";
+const ASSET_VER = Date.now(); // 열 때마다 새 값 → 캐시된 옛 이미지 대신 최신 파일을 읽음
+// 게임 텍스처 키 → public/assets 안의 파일 (물건은 items/room1/{id}.png 로 자동 연결)
+const ASSET_FILES = {
+  floor_wood: "rooms/floors/floor_wood.png",
+  floor_carpet: "rooms/floors/floor_carpet.png",
+  floor_tile: "rooms/floors/floor_tile.png",
+  furn_bed: "rooms/furniture/bed.png",
+  furn_desk: "rooms/furniture/desk.png",
+  furn_chair: "rooms/furniture/desk_chair.png",
+  furn_wardrobe: "rooms/furniture/wardrobe.png",
+  furn_fridge: "rooms/furniture/mini_fridge.png",
+};
 // 플레이어 이미지 규격: 몸통·눈 모두 256×256 정사각형, 눈은 몸통 위에 그대로 겹침
 // circle = 몸통 원 지름 / 이미지 폭, centerY = 원 중심 높이, eyesY = 눈 중심 높이 (이미지 높이 대비)
 const PLAYER_ART = { circle: 0.95, centerY: 0.48, eyesY: 0.486 };
