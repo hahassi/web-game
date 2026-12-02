@@ -97,7 +97,6 @@ class GameScene extends Phaser.Scene {
         o.box = [f.x, f.y, f.w, f.h];
       } else if (f.kind === "solid") {
         const ti = this.textures.get(f.tex).getSourceImage(); o.h = f.h = +(f.w * ti.height / ti.width).toFixed(1); // 충돌 상자 = 그림 비율
-        add(this.add.rectangle((f.x + 2) * S, (f.y + 3) * S, f.w * S, f.h * S, 0x000000, 0.18).setOrigin(0).setDepth(3));
         add(this.add.image((f.x + f.w / 2) * S, (f.y + f.h / 2) * S, f.tex).setDisplaySize(f.w * S, f.h * S).setDepth(3));
       } else { // solidCircle (스탠드): 받침 위치에 맞춰 그림 전체를 놓음
         const a = f.art, ax = f.x - a.w * a.ax, ay = f.y - a.h * a.ay;
