@@ -32,6 +32,50 @@ function upscaleArt(img, cm) {
   }
   return cur;
 }
+// 디자이너 눈 그림(흰자+테두리+검은동자 한 장)에서 검은동자만 떼어 냄
+// 어두운 덩어리 중 투명 바깥과 닿는 것 = 테두리, 흰자에 둘러싸인 것 = 검은동자
+// 결과: eyes_base(검은동자 자리를 흰자로 메운 눈), eyes_pupil(검은동자만), 둘 다 원본과 같은 크기라 그대로 겹침
+function splitEyes(scene, key) {
+  const src = scene.textures.get(key).getSourceImage(), w = src.width, h = src.height;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d"); ctx.drawImage(src, 0, 0);
+  let img; try { img = ctx.getImageData(0, 0, w, h); } catch (e) { return null; }
+  const d = img.data, N = w * h, lab = new Int32Array(N).fill(-1);
+  const dark = (i) => d[i * 4 + 3] > 100 && d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] < 330;
+  const pupils = [];
+  for (let i = 0; i < N; i++) {
+    if (lab[i] !== -1 || !dark(i)) continue;
+    const q = [i], comp = []; lab[i] = i; let outer = false;
+    while (q.length) {
+      const p = q.pop(), x = p % w, y = (p / w) | 0; comp.push(p);
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) { outer = true; continue; }
+        const n = ny * w + nx;
+        if (d[n * 4 + 3] <= 100) outer = true;
+        else if (lab[n] === -1 && dark(n)) { lab[n] = i; q.push(n); }
+      }
+    }
+    if (!outer && comp.length > 12) {
+      let sx = 0, sy = 0; for (const p of comp) { sx += p % w; sy += (p / w) | 0; }
+      const cx = sx / comp.length, cy = sy / comp.length;
+      let r = 0; for (const p of comp) r = Math.max(r, Math.hypot(p % w - cx, ((p / w) | 0) - cy));
+      pupils.push({ cx, cy, r: r + 1.5 });
+    }
+  }
+  if (!pupils.length) return null;
+  const base = document.createElement("canvas"), pup = document.createElement("canvas");
+  base.width = pup.width = w; base.height = pup.height = h;
+  const bctx = base.getContext("2d"), pctx = pup.getContext("2d");
+  bctx.drawImage(src, 0, 0);
+  for (const p of pupils) {
+    // 검은동자(반짝이 포함)를 원 모양으로 잘라 옮기고, 원래 자리는 흰자색으로 메움
+    pctx.save(); pctx.beginPath(); pctx.arc(p.cx, p.cy, p.r, 0, Math.PI * 2); pctx.clip(); pctx.drawImage(src, 0, 0); pctx.restore();
+    bctx.fillStyle = "#ffffff"; bctx.beginPath(); bctx.arc(p.cx, p.cy, p.r + 0.5, 0, Math.PI * 2); bctx.fill();
+  }
+  for (const [k, cv] of [["eyes_base", base], ["eyes_pupil", pup]]) { if (scene.textures.exists(k)) scene.textures.remove(k); scene.textures.addCanvas(k, cv); }
+  // 검은동자가 흰자 밖으로 나가지 않을 만큼만 움직이게 (원본 이미지 폭 대비 비율)
+  return { move: Math.min(...pupils.map(p => p.r)) * 0.85 / w };
+}
 function canvasTex(scene, key, w, h, draw, opts = {}) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   // public/assets 에서 불러온 디자이너 이미지(art_키)가 있으면 그걸 쓰고, 더미는 그리지 않음

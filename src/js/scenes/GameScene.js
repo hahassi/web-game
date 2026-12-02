@@ -24,6 +24,7 @@ class GameScene extends Phaser.Scene {
     Game.scene = this;
     this.hasPlayerArt = this.textures.exists("player_body") && this.textures.exists("player_eyes");
     makeTextures(this);
+    this.eyeSplit = this.hasPlayerArt ? splitEyes(this, "player_eyes") : null; // 검은동자만 따로 움직이도록 분리
     refreshMenu();
     this.cameras.main.setBackgroundColor("#d9b8a8");
     this.gfxDebug = this.add.graphics().setDepth(100);
@@ -103,7 +104,9 @@ class GameScene extends Phaser.Scene {
       face: { x: 0, y: -1 }, spin: 0, blinkT: 2,
       shadow: this.add.image(0, 0, "shadow").setDepth(4),
       body: this.hasPlayerArt ? this.add.image(0, 0, "player_body").setOrigin(0.5, PLAYER_ART.centerY).setDepth(5) : this.add.image(0, 0, "dustball_body").setDepth(5),
-      eyes: this.hasPlayerArt ? [this.add.image(0, 0, "player_eyes").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(8)]
+      eyes: this.hasPlayerArt ? (this.eyeSplit
+        ? [this.add.image(0, 0, "eyes_base").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(8), this.add.image(0, 0, "eyes_pupil").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(9)]
+        : [this.add.image(0, 0, "player_eyes").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(8)])
         : [this.add.image(0, 0, "eye_white").setDepth(8), this.add.image(0, 0, "eye_white").setDepth(8), this.add.image(0, 0, "eye_pupil").setDepth(9), this.add.image(0, 0, "eye_pupil").setDepth(9)],
     };
     this.stageIdx = stageIndex(R.startD);
@@ -508,8 +511,12 @@ class GameScene extends Phaser.Scene {
     const er = Rpx * 0.2, off = Rpx * 0.3, side = Rpx * 0.26;
     b.blinkT -= dt; const blink = b.blinkT < 0.12 ? 0.15 : 1; if (b.blinkT < 0) b.blinkT = 2.5 + Math.random() * 3;
     if (this.hasPlayerArt) { // 눈 이미지를 몸통과 같은 크기로 겹치고, 가는 방향으로 살짝 치우치게 + 눈 깜빡임
-      const ey = by + (PLAYER_ART.eyesY - PLAYER_ART.centerY) * artW;
-      b.eyes[0].setPosition(bx + fx * Rpx * 0.14, ey + fy * Rpx * 0.1).setDisplaySize(artW, artW * blink);
+      const ey = by + (PLAYER_ART.eyesY - PLAYER_ART.centerY) * artW, ex = bx + fx * Rpx * 0.1, eyY = ey + fy * Rpx * 0.07;
+      b.eyes[0].setPosition(ex, eyY).setDisplaySize(artW, artW * blink);
+      if (b.eyes[1]) { // 검은동자: 굴러가는 방향으로 흰자 안에서 움직임
+        const m = artW * this.eyeSplit.move;
+        b.eyes[1].setPosition(ex + fx * m, eyY + fy * m * blink).setDisplaySize(artW, artW * blink);
+      }
       return;
     }
     for (let i = 0; i < 2; i++) {
