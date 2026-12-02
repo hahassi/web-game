@@ -7,6 +7,12 @@ const S = 10; // 1cm = 10 world px (에셋 규격과 동일)
 // 디자이너 에셋 위치. 저장소의 public/assets 를 그대로 읽으므로, 같은 파일명으로 덮어쓰면 바로 반영됨
 const ASSET_BASE = "public/assets/";
 const ASSET_VER = Date.now(); // 열 때마다 새 값 → 캐시된 옛 이미지 대신 최신 파일을 읽음
+// 에셋 주소: 서버로 열면 public/assets 파일, 더블클릭(file://)으로 열면 embedded_assets.js 에 담긴 데이터
+function assetUrl(path) {
+  const emb = window.EMBEDDED_ASSETS;
+  if (location.protocol === "file:" && emb && emb[path]) return emb[path];
+  return encodeURI(ASSET_BASE + path) + "?v=" + ASSET_VER;
+}
 // 디자이너 책상 이미지 폴더 (크기 폴더: 16x16 / 32x32 / 64x64 / 128x128)
 const DESK_ART = "items/[ IMG ]/room1/desk/";
 // 게임 텍스처 키 → public/assets 안의 파일 (물건은 js/data/items.js 의 src 로 연결)

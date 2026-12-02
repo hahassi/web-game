@@ -8,7 +8,15 @@
 
 ## 실행 방법
 
-브라우저 보안 때문에 `index.html`을 더블클릭해서 열면 디자이너 이미지가 안 보이고 더미 그림이 나옵니다. **저장소 최상위 폴더**에서 로컬 서버를 띄워 여세요.
+`index.html`을 더블클릭해서 열면 됩니다. 이때는 그림·효과음을 `src/js/data/embedded_assets.js`에 담아 둔 것을 씁니다.
+
+**그림이나 효과음을 바꾸거나 추가했다면** 저장소 최상위 폴더에서 아래를 실행해 이 파일을 다시 만들고 같이 커밋하세요. 안 하면 더블클릭으로 열 때 예전 그림이 나옵니다.
+
+```powershell
+python tools/embed_assets.py
+```
+
+서버로 열면 `public/assets` 파일을 바로 읽어서, 다시 만들지 않아도 바뀐 그림이 보입니다.
 
 ```powershell
 python -m http.server 8000

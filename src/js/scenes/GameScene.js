@@ -17,13 +17,12 @@ class GameScene extends Phaser.Scene {
   // 디자이너 에셋: public/assets 에 파일이 있으면 쓰고, 없으면(로드 실패) 더미 텍스처로 대신함
   // ?v= 를 붙여 브라우저 캐시를 피함 → 디자이너가 덮어쓴 파일이 새로고침만으로 반영됨
   preload() {
-    if (location.protocol === "file:") console.warn("index.html 을 직접 열면 에셋을 못 읽어요. README.md 의 로컬 서버 방법으로 여세요.");
-    this.load.on("loaderror", (f) => console.info("에셋 없음 → 더미 사용:", f.src));
-    const v = "?v=" + ASSET_VER;
-    this.load.image("player_body", ASSET_BASE + "player/dustball_body.png" + v);
-    this.load.image("player_eyes", ASSET_BASE + "player/dustball_eyes.png" + v);
-    for (const it of ITEMS) if (it.src) this.load.image("art_item_" + it.id, encodeURI(ASSET_BASE + it.src) + v);
-    for (const [key, file] of Object.entries(ASSET_FILES)) this.load.image("art_" + key, encodeURI(ASSET_BASE + file) + v);
+    if (location.protocol === "file:" && !window.EMBEDDED_ASSETS) console.warn("embedded_assets.js 가 없어요. python tools/embed_assets.py 를 실행하거나 로컬 서버로 여세요.");
+    this.load.on("loaderror", (f) => console.info("에셋 없음 → 더미 사용:", f.key));
+    this.load.image("player_body", assetUrl("player/dustball_body.png"));
+    this.load.image("player_eyes", assetUrl("player/dustball_eyes.png"));
+    for (const it of ITEMS) if (it.src) this.load.image("art_item_" + it.id, assetUrl(it.src));
+    for (const [key, file] of Object.entries(ASSET_FILES)) this.load.image("art_" + key, assetUrl(file));
   }
 
   create() {

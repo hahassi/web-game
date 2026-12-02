@@ -17,7 +17,7 @@ const Sfx = {
   },
   load() {
     for (const name of SFX_FILES) {
-      fetch(ASSET_BASE + "audio/sfx/" + name + ".wav?v=" + ASSET_VER)
+      fetch(assetUrl("audio/sfx/" + name + ".wav"))
         .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
         .then((a) => this.ctx.decodeAudioData(a))
         .then((b) => { this.buf[name] = b; })
