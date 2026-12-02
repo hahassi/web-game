@@ -211,15 +211,36 @@ function makeItemTextures(scene, items, stage) {
     }
   }
 }
+// 스테이지 그림 묶음(desk / bed / carpet)으로 만드는 판·가구 텍스처. 그림을 아직 안 읽었으면 더미, 나중에 읽히면 다시 불러 진짜 그림으로 바꿈
+function makeSheetTextures(scene, sheet) {
+  const rnd = mulberry32(11);
+  canvasTex(scene, "board_" + sheet, 1024, 1024, (ctx, w, h) => {
+    ctx.fillStyle = sheet === "bed" ? "#fbf6f2" : sheet === "carpet" ? "#e9d3dc" : "#f0c48e"; ctx.fillRect(0, 0, w, h);
+  });
+  if (sheet === "bed") { // 침대 위 이불 (그림, 충돌 없음)
+    canvasTex(scene, "deco_duvet_cream", 400, 300, (ctx, w, h) => { ctx.fillStyle = "#f7ecdf"; rr(ctx, 4, 4, w - 8, h - 8, 40); ctx.fill(); }, { crop: true, cm: 128 });
+    canvasTex(scene, "deco_duvet_blue", 520, 200, (ctx, w, h) => { ctx.fillStyle = "#a9b4e6"; rr(ctx, 4, 4, w - 8, h - 8, 30); ctx.fill(); }, { crop: true, cm: 136 });
+  }
+  if (sheet === "desk") { // 노트북·스탠드·화분 (그림이 있으면 디자이너 그림 사용)
+    canvasTex(scene, "furn_laptop", 520, 500, (ctx, w, h) => {
+      ctx.fillStyle = "#5b5e66"; rr(ctx, 0, 0, w, h * 0.5, 18); ctx.fill(); ctx.fillStyle = "#8fc4ee"; rr(ctx, 18, 18, w - 36, h * 0.5 - 30, 8); ctx.fill();
+      ctx.fillStyle = "#6c6f78"; rr(ctx, 0, h * 0.5, w, h * 0.5, 18); ctx.fill(); ctx.fillStyle = "#3e4047";
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 12; c++) ctx.fillRect(30 + c * 38, h * 0.55 + r * 24, 30, 18);
+    }, { crop: true, cm: 52 });
+    canvasTex(scene, "furn_lamp", 400, 355, (ctx, w, h) => {
+      ctx.fillStyle = "#e6e2ea"; ctx.beginPath(); ctx.arc(w * 0.26, h * 0.9, 40, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#cfc9d6"; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(w * 0.26, h * 0.9); ctx.lineTo(w * 0.2, h * 0.3); ctx.lineTo(w * 0.62, h * 0.15); ctx.stroke();
+      ctx.fillStyle = "#f6e7a8"; ctx.beginPath(); ctx.ellipse(w * 0.75, h * 0.3, 80, 60, 0.4, 0, Math.PI * 2); ctx.fill();
+    }, { crop: true, cm: 40 });
+    canvasTex(scene, "deco_plant", 200, 260, (ctx, w, h) => {
+      ctx.fillStyle = "#d9b48a"; rr(ctx, w * 0.25, h * 0.55, w * 0.5, h * 0.4, 14); ctx.fill();
+      ctx.fillStyle = "#6fae5a"; for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.ellipse(w * (0.2 + rnd() * 0.6), h * (0.1 + rnd() * 0.5), 22, 14, rnd() * 3, 0, Math.PI * 2); ctx.fill(); }
+    }, { crop: true, cm: 26 });
+  }
+}
 function makeTextures(scene) {
   const rnd = mulberry32(7);
-  // 스테이지 바닥 그림 (디자이너 그림이 없을 때만 더미)
-  for (const key of ["board_desk", "board_bed", "board_carpet"]) canvasTex(scene, key, 1024, 1024, (ctx, w, h) => {
-    ctx.fillStyle = key === "board_bed" ? "#fbf6f2" : key === "board_carpet" ? "#e9d3dc" : "#f0c48e"; ctx.fillRect(0, 0, w, h);
-  });
-  // 침대 위 이불 (그림, 충돌 없음)
-  canvasTex(scene, "deco_duvet_cream", 400, 300, (ctx, w, h) => { ctx.fillStyle = "#f7ecdf"; rr(ctx, 4, 4, w - 8, h - 8, 40); ctx.fill(); }, { crop: true, cm: 128 });
-  canvasTex(scene, "deco_duvet_blue", 520, 200, (ctx, w, h) => { ctx.fillStyle = "#a9b4e6"; rr(ctx, 4, 4, w - 8, h - 8, 30); ctx.fill(); }, { crop: true, cm: 136 });
+  for (const sheet of Object.keys(STAGE_SHEET).map(n => STAGE_SHEET[n])) makeSheetTextures(scene, sheet);
   // 먼지뭉치 몸통: 보풀보풀한 회색 원
   canvasTex(scene, "dustball_body", 256, 256, (ctx) => {
     const g = ctx.createRadialGradient(110, 100, 10, 128, 128, 112);
@@ -299,19 +320,4 @@ function makeTextures(scene) {
     ctx.fillStyle = "#e8b47c"; ctx.fillRect(0, h - 30, w, 30);              // 앞 테두리
     ctx.fillStyle = "rgba(255,240,215,.5)"; ctx.fillRect(0, h - 30, w, 5);
   });
-  // 노트북·스탠드 더미 (그림이 있으면 디자이너 그림 사용)
-  canvasTex(scene, "furn_laptop", 520, 500, (ctx, w, h) => {
-    ctx.fillStyle = "#5b5e66"; rr(ctx, 0, 0, w, h * 0.5, 18); ctx.fill(); ctx.fillStyle = "#8fc4ee"; rr(ctx, 18, 18, w - 36, h * 0.5 - 30, 8); ctx.fill();
-    ctx.fillStyle = "#6c6f78"; rr(ctx, 0, h * 0.5, w, h * 0.5, 18); ctx.fill(); ctx.fillStyle = "#3e4047";
-    for (let r = 0; r < 5; r++) for (let c = 0; c < 12; c++) ctx.fillRect(30 + c * 38, h * 0.55 + r * 24, 30, 18);
-  }, { crop: true, cm: 52 });
-  canvasTex(scene, "furn_lamp", 400, 355, (ctx, w, h) => {
-    ctx.fillStyle = "#e6e2ea"; ctx.beginPath(); ctx.arc(w * 0.26, h * 0.9, 40, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#cfc9d6"; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(w * 0.26, h * 0.9); ctx.lineTo(w * 0.2, h * 0.3); ctx.lineTo(w * 0.62, h * 0.15); ctx.stroke();
-    ctx.fillStyle = "#f6e7a8"; ctx.beginPath(); ctx.ellipse(w * 0.75, h * 0.3, 80, 60, 0.4, 0, Math.PI * 2); ctx.fill();
-  }, { crop: true, cm: 40 });
-  canvasTex(scene, "deco_plant", 200, 260, (ctx, w, h) => {
-    ctx.fillStyle = "#d9b48a"; rr(ctx, w * 0.25, h * 0.55, w * 0.5, h * 0.4, 14); ctx.fill();
-    ctx.fillStyle = "#6fae5a"; for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.ellipse(w * (0.2 + rnd() * 0.6), h * (0.1 + rnd() * 0.5), 22, 14, rnd() * 3, 0, Math.PI * 2); ctx.fill(); }
-  }, { crop: true, cm: 26 });
 }

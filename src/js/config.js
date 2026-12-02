@@ -6,23 +6,37 @@
 const S = 10; // 1cm = 10 world px (에셋 규격과 동일)
 // 디자이너 에셋 위치. 저장소의 public/assets 를 그대로 읽으므로, 같은 파일명으로 덮어쓰면 바로 반영됨
 const ASSET_BASE = "public/assets/";
-const ASSET_VER = Date.now(); // 열 때마다 새 값 → 캐시된 옛 이미지 대신 최신 파일을 읽음
+// 그림 캐시 버전: 내 컴퓨터(localhost·127.0.0.1)에서는 열 때마다 새 값 → 디자이너가 덮어쓴 그림이 바로 보임
+// 배포 사이트에서는 index.html 의 ?v= 숫자를 따라감 → 다시 방문하면 캐시를 써서 빠름, 숫자를 올리면 새 그림을 받음
+const ASSET_VER = /^(localhost|127\.|\[::1\])/.test(location.hostname) ? Date.now()
+  : ((document.currentScript && /[?&]v=(\w+)/.exec(document.currentScript.src)) || [, "1"])[1];
 // 에셋 주소: 서버로 열면 public/assets 파일, 더블클릭(file://)으로 열면 embedded_assets.js 에 담긴 데이터
 function assetUrl(path) {
   const emb = window.EMBEDDED_ASSETS;
   if (location.protocol === "file:" && emb && emb[path]) return emb[path];
   return encodeURI(ASSET_BASE + path) + "?v=" + ASSET_VER;
 }
-// 디자이너 책상 이미지 폴더 (크기 폴더: 16x16 / 32x32 / 64x64 / 128x128)
-const DESK_ART = "items/[ IMG ]/room1/desk/";
-const BED_ART = "items/[ IMG ]/room1/bed/";
-const BOARD_ART = "rooms/furniture/[ reference ]/";
+// 디자이너 물건 그림: 스테이지마다 아틀라스 한 장(atlas_desk/bed/carpet.png)에 모두 들어 있음
+// 그림 이름은 "크기폴더/파일이름" 꼴로 적고(예: DESK_ART + "32x32/eraser.png"), 실제로는 아틀라스의 "32x32-eraser" 칸을 잘라 씀
+// 아틀라스 칸 위치는 js/data/atlas_frames.js (python tools/build_atlas.py 로 생성)
+const ROOM1 = "items/[ IMG ]/room1/";
+const DESK_ART = ROOM1 + "desk/";
+const BED_ART = ROOM1 + "bed/";
+// 게임은 무손실 WebP 를 읽음(PNG 보다 30% 가볍고 화질 같음). 디자이너 PNG 를 바꾸면 python tools/build_atlas.py 로 다시 만듦
+const ATLAS_FILES = { desk: ROOM1 + "atlas_desk.webp", bed: ROOM1 + "atlas_bed.webp", carpet: ROOM1 + "atlas_carpet.webp" };
+// 스테이지 → 그림 묶음(아틀라스 + 판 그림). 지금 할 스테이지 것만 먼저 읽고 나머지는 게임 중에 뒤에서 읽음
+const STAGE_SHEET = { 1: "desk", 2: "bed", 3: "carpet" };
+// "items/[ IMG ]/room1/desk/32x32/eraser.png" → { sheet: "desk", frame: "32x32-eraser" } (아틀라스 그림이 아니면 null)
+function atlasRef(path) {
+  const m = /room1\/(desk|bed|carpet)\/(\d+x\d+)\/(.+)\.png$/.exec(path || "");
+  return m ? { sheet: m[1], frame: m[2] + "-" + m[3] } : null;
+}
 // 게임 텍스처 키 → public/assets 안의 파일 (물건은 js/data/items.js 의 src 로 연결)
 // 파일이 없으면 코드로 그린 더미가 나옴 (desk_shelf, bear_mousepad 는 아직 그림 없음)
 const ASSET_FILES = {
-  board_desk: BOARD_ART + "room1_deck.png",  // 책상 상판 (스테이지 1 바닥)
-  board_bed: BOARD_ART + "room1_bed.png",    // 침대 틀 + 시트 (스테이지 2 바닥)
-  board_carpet: BOARD_ART + "room1_carpet.png", // 카펫 (스테이지 3 바닥)
+  board_desk: ROOM1 + "desk/room1_deck.webp",      // 책상 상판 (스테이지 1 바닥)
+  board_bed: ROOM1 + "bed/room1_bed.webp",         // 침대 틀 + 시트 (스테이지 2 바닥)
+  board_carpet: ROOM1 + "carpet/room1_carpet.webp", // 카펫 (스테이지 3 바닥)
   deco_duvet_cream: BED_ART + "128x128/cream_duvet.png",
   deco_duvet_blue: BED_ART + "128x128/blue_check_duvet.png",
   floor_desk: "rooms/floors/desk_top.png",

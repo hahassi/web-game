@@ -45,7 +45,7 @@ const STAGE1 = {
   },
 };
 
-/* 스테이지 2: 침대 위. 디자이너 침대 그림(rooms/furniture/[ reference ]/room1_bed)의 시트 부분이 놀이판
+/* 스테이지 2: 침대 위. 디자이너 침대 그림(items/[ IMG ]/room1/bed/room1_bed)의 시트 부분이 놀이판
    배치는 참고 그림 room1_bed_01 을 세로 침대에 맞게 옮김: 위쪽 베개, 가운데 곰인형·잡동사니, 아래 이불·옷 */
 const STAGE2 = {
   no: 2, key: "stage2", name: "침대 위", w: 136, h: 190, startD: 5, goal: 80, start: [68, 176],
@@ -75,11 +75,11 @@ const STAGE2 = {
     any: [[3, 3, 130, 184]],
   },
 };
-/* 스테이지 3: 카펫 위. 디자이너 카펫 그림(rooms/furniture/[ reference ]/room1_carpet)이 놀이판, 바깥은 나무 마루
+/* 스테이지 3: 카펫 위. 디자이너 카펫 그림(items/[ IMG ]/room1/carpet/room1_carpet)이 놀이판, 바깥은 나무 마루
    배치는 참고 그림 room1_carpet_01 을 따름: 가운데 큰 곰인형, 오른쪽 위 가습기·멀티탭, 왼쪽 과자 봉지·토끼 인형 */
 const STAGE3 = {
   no: 3, key: "stage3", name: "카펫 위", w: 200, h: 170, startD: 8, goal: 100, start: [100, 152],
-  items: CARPET_ITEMS, growthMul: 1.6, // 카펫은 넓고 큰 물건이 적어서 성장 배율을 올림 (봇 기준 30~45초에 클리어)
+  items: CARPET_ITEMS, growthMul: 1, // 작은 물건 줄이고 큰 물건 늘려서 기본 배율로 (봇 기준 35~52초에 클리어, 0.85 이하면 물건이 모자라 못 깸)
   sizes: [
     { name: "보풀 공", min: 0 },
     { name: "카펫 털뭉치", min: 15 },

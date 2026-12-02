@@ -7,7 +7,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASE = ROOT / "public" / "assets"
 OUT = ROOT / "src" / "js" / "data" / "embedded_assets.js"
 # 게임이 읽는 폴더·파일만 담음 (스테이지가 늘면 여기에 추가)
-INCLUDE = ["player", "items/[ IMG ]/room1/desk", "items/[ IMG ]/room1/bed", "items/[ IMG ]/room1/carpet", "rooms/furniture/[ reference ]/room1_carpet.png", "rooms/furniture/[ reference ]/room1_deck.png", "rooms/furniture/[ reference ]/room1_bed.png", "audio/sfx", "audio/bgm"]
+# 물건·가구는 아틀라스 3장 + 판 그림 3장만, 게임용 WebP 로 (크기 폴더의 낱장 그림·참고 그림은 안 씀)
+R1 = "items/[ IMG ]/room1/"
+INCLUDE = ["player", R1 + "atlas_desk.webp", R1 + "atlas_bed.webp", R1 + "atlas_carpet.webp",
+           R1 + "desk/room1_deck.webp", R1 + "bed/room1_bed.webp", R1 + "carpet/room1_carpet.webp", "audio/sfx", "audio/bgm"]
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg"}
 
 data = {}

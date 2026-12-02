@@ -21,17 +21,66 @@ class GameScene extends Phaser.Scene {
     this.load.on("loaderror", (f) => console.info("에셋 없음 → 더미 사용:", f.key));
     this.load.image("player_body", assetUrl("player/dustball_body.png"));
     this.load.image("player_eyes", assetUrl("player/dustball_eyes.png"));
-    for (const it of ITEMS) if (it.src) this.load.image("art_item_" + it.id, assetUrl(it.src));
-    for (const [key, file] of Object.entries(ASSET_FILES)) this.load.image("art_" + key, assetUrl(file));
+    // 물건·가구 그림은 스테이지마다 아틀라스 한 장 + 판 그림 한 장. 처음엔 지금 할 스테이지 것만 읽음 → 첫 로딩이 빠름
+    this.sheetsReady = new Set();
+    this.firstSheet = STAGE_SHEET[typeof progressStage === "function" ? progressStage() : 1] || "desk";
+    this.queueSheet(this.firstSheet);
+    for (const [key, file] of Object.entries(ASSET_FILES)) if (!atlasRef(file) && !key.startsWith("board_")) this.load.image("art_" + key, assetUrl(file));
+  }
+  queueSheet(sheet) {
+    this.load.image("atlas_" + sheet, assetUrl(ATLAS_FILES[sheet]));
+    this.load.image("art_board_" + sheet, assetUrl(ASSET_FILES["board_" + sheet]));
+  }
+  // 나머지 스테이지 그림은 게임 중에 뒤에서 읽어 둠. 다 읽기 전에 그 스테이지를 시작하면 읽힐 때까지 기다렸다가 시작
+  loadOtherSheets() {
+    const rest = Object.keys(ATLAS_FILES).filter(s => !this.sheetsReady.has(s));
+    if (!rest.length) return;
+    rest.forEach(s => this.queueSheet(s));
+    this.load.once("complete", () => {
+      for (const s of rest) { this.sliceAtlas(s); makeSheetTextures(this, s); this.sheetsReady.add(s); }
+      if (this.waitStart) { const f = this.waitStart; this.waitStart = null; f(); }
+    });
+    this.load.start();
+  }
+  // 아틀라스에서 칸을 잘라 "art_키" 텍스처로 등록 → 나머지 코드(크기·충돌 상자 맞추기)는 그대로 씀
+  sliceAtlas(sheet) {
+    const miss = [];
+    const cut = (key, path) => {
+      const ref = atlasRef(path), fr = ref && typeof ATLAS_FRAMES !== "undefined" && ATLAS_FRAMES[ref.sheet] && ATLAS_FRAMES[ref.sheet][ref.frame];
+      if (!fr || !this.textures.exists("atlas_" + ref.sheet)) { miss.push(ref ? ref.sheet + ":" + ref.frame : path); return; }
+      const [x, y, w, h, vs, tri] = fr, c = document.createElement("canvas"); c.width = w; c.height = h;
+      const ctx = c.getContext("2d");
+      // 아틀라스는 그림 모양(폴리곤)대로 빽빽하게 채워져 있어서 네모로만 자르면 옆 그림 조각이 딸려 옴 → 그림 모양 삼각형들로만 잘라 냄
+      // 삼각형 사이에 머리카락 같은 틈이 생기지 않게 각 삼각형을 무게중심에서 0.6px 바깥으로 살짝 키움
+      if (vs && tri && tri.length) {
+        ctx.beginPath();
+        for (let i = 0; i < tri.length; i += 3) {
+          const p = [tri[i], tri[i + 1], tri[i + 2]].map(k => [vs[k * 2], vs[k * 2 + 1]]);
+          const cx = (p[0][0] + p[1][0] + p[2][0]) / 3, cy = (p[0][1] + p[1][1] + p[2][1]) / 3;
+          p.forEach(([px, py], j) => { const l = Math.hypot(px - cx, py - cy) || 1, ex = px + (px - cx) / l * 0.6, ey = py + (py - cy) / l * 0.6; j ? ctx.lineTo(ex, ey) : ctx.moveTo(ex, ey); });
+          ctx.closePath();
+        }
+        ctx.clip();
+      }
+      ctx.drawImage(this.textures.get("atlas_" + ref.sheet).getSourceImage(), x, y, w, h, 0, 0, w, h);
+      if (this.textures.exists(key)) this.textures.remove(key);
+      this.textures.addCanvas(key, c);
+    };
+    const mine = (p) => { const r = atlasRef(p); return !!r && r.sheet === sheet; };
+    for (const it of ITEMS) if (mine(it.src)) cut("art_item_" + it.id, it.src);
+    for (const [key, file] of Object.entries(ASSET_FILES)) if (mine(file)) cut("art_" + key, file);
+    if (miss.length) console.info("아틀라스에 없는 그림 → 더미 사용:", miss.join(", "));
+    if (this.textures.exists("atlas_" + sheet)) this.textures.remove("atlas_" + sheet); // 다 잘랐으면 큰 원본은 메모리에서 뺌
   }
 
   create() {
     Game.scene = this;
+    this.sliceAtlas(this.firstSheet); this.sheetsReady.add(this.firstSheet);
     this.hasPlayerArt = this.textures.exists("player_body") && this.textures.exists("player_eyes");
     makeTextures(this);
     this.eyeSplit = this.hasPlayerArt ? splitEyes(this, "player_eyes") : null; // 검은동자만 따로 움직이도록 분리
     this.rollBody = this.hasPlayerArt ? makeRollBody(this, "player_body") : null; // 공처럼 굴러가는 몸통
-    this.setStage(1);
+    this.setStage(+Object.keys(STAGE_SHEET).find(n => STAGE_SHEET[n] === this.firstSheet) || 1); // 시작 화면 뒤 배경 = 처음 할 스테이지
     refreshMenu();
     this.cameras.main.setBackgroundColor("#d9b8a8");
     this.gfxDebug = this.add.graphics().setDepth(100);
@@ -40,6 +89,7 @@ class GameScene extends Phaser.Scene {
     
     this.cameras.main.centerOn(this.stage.w * S / 2, this.stage.h * S / 2);
     this.scale.on("resize", () => {});
+    this.loadOtherSheets();
   }
 
   // 스테이지 고르기 (1 = 책상, 2 = 침대). 크기 단계 이름도 스테이지 것으로 바꿈
@@ -157,8 +207,9 @@ class GameScene extends Phaser.Scene {
     for (const def of [...R.items].sort((a, c) => order(c) - order(a))) { // 자리 정해진 것 → 큰 것부터 배치
       for (let n = 0; n < def.count; n++) {
         let x, y, tries = 0, L = itemL(def), pad = L / 2 + 1;
+        const sp = def.spots && n < def.spots.length ? def.spots[n] : null; // 자리 정해진 개수를 넘는 것은 구역에 흩뿌림
         do {
-          if (def.spots) { const sp = def.spots[n % def.spots.length], j = tries * 0.4; x = sp[0] + (rnd() - 0.5) * j; y = sp[1] + (rnd() - 0.5) * j; }
+          if (sp) { const j = tries * 0.4; x = sp[0] + (rnd() - 0.5) * j; y = sp[1] + (rnd() - 0.5) * j; }
           else {
             const zname = def.zones[Math.floor(rnd() * def.zones.length)];
             const zs = R.zones[zname], z = zs[Math.floor(rnd() * zs.length)];
@@ -166,8 +217,8 @@ class GameScene extends Phaser.Scene {
           }
           x = clamp(x, pad, R.w - pad); y = clamp(y, pad, R.h - pad);
           tries++;
-        } while (tries < 60 && (inSolid(x, y, def.spots ? 0.5 : pad) || legsHit(x, y, pad) || (!def.spots && L > 6 && bigs.some(b => Math.hypot(b.x - x, b.y - y) < (b.L + L) * 0.55)) || (!def.spots && underBig(x, y, L)) || Math.hypot(x - R.start[0], y - R.start[1]) < 4 + L));
-        const rot = def.spots ? (def.spots[n % def.spots.length][2] || 0) : def.art ? (rnd() - 0.5) * 0.7 : rnd() * Math.PI * 2;
+        } while (tries < 60 && (inSolid(x, y, sp ? 0.5 : pad) || legsHit(x, y, pad) || (!sp && L > 6 && bigs.some(b => Math.hypot(b.x - x, b.y - y) < (b.L + L) * 0.55)) || (!sp && underBig(x, y, L)) || Math.hypot(x - R.start[0], y - R.start[1]) < 4 + L));
+        const rot = sp ? (sp[2] || 0) : def.art ? (rnd() - 0.5) * 0.7 : rnd() * Math.PI * 2;
         this.spawnItem(def, x, y, rot);
         if (L > 6) bigs.push({ x, y, L });
       }
@@ -194,6 +245,10 @@ class GameScene extends Phaser.Scene {
 
   /* ---------- 상태 전환 ---------- */
   startGame(no) {
+    const sheet = STAGE_SHEET[no || this.stage.no];
+    if (sheet && !this.sheetsReady.has(sheet)) { // 그 스테이지 그림을 아직 읽는 중 → 다 읽으면 바로 시작
+      this.waitStart = () => this.startGame(no); UI.banner("잠깐만요", "그림을 불러오는 중이에요…"); return;
+    }
     if (no) this.setStage(no); // no 없으면 지금 스테이지 다시
     $("escTitle").textContent = this.stage.text.clear;
     $("resStarNote").innerHTML = `★ ${this.stage.goal} cm 달성 &nbsp; ★ ${Math.round(this.stage.goal * 1.5)} cm 달성 &nbsp; ★ 숨은 보물 3개 찾기`;
@@ -506,7 +561,7 @@ class GameScene extends Phaser.Scene {
     if (!this.goalReached && D >= this.stage.goal) {
       this.goalReached = true;
       if (!continueAfterGoal) { this.updateHud(); this.startEnding(); }
-      else { UI.banner("목표 달성!", "60 cm까지 가면 별 하나 더"); Sfx.goal(); }
+      else { UI.banner("목표 달성!", `${Math.round(this.stage.goal * 1.5)} cm까지 가면 별 하나 더`); Sfx.goal(); }
     }
   }
 
