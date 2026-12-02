@@ -11,13 +11,13 @@ class GameScene extends Phaser.Scene {
   // 디자이너 에셋: public/assets 에 파일이 있으면 쓰고, 없으면(로드 실패) 더미 텍스처로 대신함
   // ?v= 를 붙여 브라우저 캐시를 피함 → 디자이너가 덮어쓴 파일이 새로고침만으로 반영됨
   preload() {
-    if (location.protocol === "file:") console.warn("index.html 을 직접 열면 에셋을 못 읽어요. prototype/README.md 의 로컬 서버 방법으로 여세요.");
+    if (location.protocol === "file:") console.warn("index.html 을 직접 열면 에셋을 못 읽어요. README.md 의 로컬 서버 방법으로 여세요.");
     this.load.on("loaderror", (f) => console.info("에셋 없음 → 더미 사용:", f.src));
     const v = "?v=" + ASSET_VER;
     this.load.image("player_body", ASSET_BASE + "player/dustball_body.png" + v);
     this.load.image("player_eyes", ASSET_BASE + "player/dustball_eyes.png" + v);
-    for (const it of ITEMS) this.load.image("art_item_" + it.id, ASSET_BASE + "items/room1/" + it.id + ".png" + v);
-    for (const [key, file] of Object.entries(ASSET_FILES)) this.load.image("art_" + key, ASSET_BASE + file + v);
+    for (const it of ITEMS) if (it.src) this.load.image("art_item_" + it.id, encodeURI(ASSET_BASE + it.src) + v);
+    for (const [key, file] of Object.entries(ASSET_FILES)) this.load.image("art_" + key, encodeURI(ASSET_BASE + file) + v);
   }
 
   create() {
@@ -25,69 +25,71 @@ class GameScene extends Phaser.Scene {
     this.hasPlayerArt = this.textures.exists("player_body") && this.textures.exists("player_eyes");
     makeTextures(this);
     refreshMenu();
-    this.cameras.main.setBackgroundColor("#2a211c");
+    this.cameras.main.setBackgroundColor("#d9b8a8");
     this.gfxDebug = this.add.graphics().setDepth(100);
-    this.buildRoom();
     this.resetStage();
     this.state = "MENU"; Game.state = "MENU";
-    this.cameras.main.setZoom(this.scale.width / (ROOM1.w * S * 1.15));
-    this.cameras.main.centerOn(ROOM1.w * S / 2, ROOM1.h * S / 2);
+    
+    this.cameras.main.centerOn(STAGE1.w * S / 2, STAGE1.h * S / 2);
     this.scale.on("resize", () => {});
   }
 
-  /* ---------- 방 (바닥, 가구) : 한 번만 생성 ---------- */
-  buildRoom() {
-    const R = ROOM1;
-    // 벽
-    const wall = this.add.graphics().setDepth(0);
-    wall.fillStyle(0x4a3a30, 1); wall.fillRect(-30 * S, -30 * S, (R.w + 60) * S, (R.h + 60) * S);
-    wall.fillStyle(0x3a2d25, 1); wall.fillRect(-6 * S, -6 * S, (R.w + 12) * S, (R.h + 12) * S);
-    this.add.tileSprite(0, 0, R.w * S, R.h * S, "floor_wood").setOrigin(0).setDepth(0);
-    for (const f of R.floors) this.add.tileSprite(f.x * S, f.y * S, f.w * S, f.h * S, f.tex).setOrigin(0).setDepth(0);
-    // 문: 벽에 난 틈 + 문짝(경첩은 위쪽). 닫힘 = 벽을 따라 90도
-    this.add.rectangle(R.w * S, R.door.y * S, 40 * S, R.door.h * S, 0x6b5442).setOrigin(0).setDepth(0);
-    this.add.rectangle(R.w * S, R.door.y * S, 6 * S, R.door.h * S, 0xb79a76).setOrigin(0).setDepth(0);
-    this.door = this.add.rectangle(R.w * S, R.door.y * S, R.door.h * S, 4 * S, 0x9a6a44).setOrigin(0, 0.5).setStrokeStyle(0.8 * S, 0x4a3324).setAngle(90).setDepth(3);
+  /* ---------- 책상 (상판, 책꽂이, 노트북, 스탠드) : 판마다 새로 만듦 (엔딩에서 무너지므로) ---------- */
+  buildDesk() {
+    if (this.deskObjs) this.deskObjs.forEach(o => o.destroy());
+    const R = STAGE1, objs = this.deskObjs = [], add = (o) => { objs.push(o); return o; };
+    // 방(책상 아래 바닥 + 뒤 벽): 무너지지 않음
+    if (!this.roomBg) {
+      const g = this.roomBg = this.add.graphics().setDepth(0);
+      g.fillStyle(0xd9b8a8, 1).fillRect(-300 * S, -200 * S, (R.w + 600) * S, (R.h + 600) * S); // 책상 아래 바닥
+      g.fillStyle(0xfbeee6, 1).fillRect(-300 * S, -200 * S, (R.w + 600) * S, 198 * S);       // 벽지
+      g.fillStyle(0xf6dbe4, 1); for (let x = -300; x < R.w + 300; x += 12) g.fillRect(x * S, -200 * S, 5 * S, 198 * S); // 줄무늬
+      g.fillStyle(0xe9c9d3, 1).fillRect(-300 * S, -10 * S, (R.w + 600) * S, 8 * S);
+    }
+    const edge = add(this.add.graphics().setDepth(0));
+    edge.fillStyle(0x8a4f5e, 0.25).fillRect(4 * S, 8 * S, R.w * S, (R.h + 6) * S);
+    edge.fillStyle(0xd09257, 1).fillRect(-1.5 * S, -1 * S, (R.w + 3) * S, (R.h + 2) * S);
+    edge.fillStyle(0xb27840, 1).fillRect(-1.5 * S, (R.h + 1) * S, (R.w + 3) * S, 5 * S);
+    // 상판은 왼쪽·오른쪽 두 장 (엔딩에서 가운데가 꺾이며 무너짐)
+    // 상판 그림이 고해상도(40px/cm)면 0.25배로 깔아서 확대해도 선명하게
+    const ts = this.textures.exists("art_floor_desk") ? 1 : 0.25;
+    this.deskL = add(this.add.tileSprite(0, 0, R.w / 2 * S, R.h * S, "floor_desk").setOrigin(0).setDepth(0).setTileScale(ts));
+    this.deskR = add(this.add.tileSprite(R.w * S, 0, R.w / 2 * S, R.h * S, "floor_desk").setOrigin(1, 0).setDepth(0).setTileScale(ts).setTilePosition(R.w / 2 * S / ts, 0));
+    for (const d of R.decor) add(this.add.image(d.x * S, d.y * S, d.tex).setDisplaySize(d.w * S, d.h * S).setDepth(d.depth));
     this.furniture = [];
     for (const f of R.furniture) {
-      const o = Object.assign({}, f);
+      const o = Object.assign({}, f); o.fade = [];
       if (f.kind === "cover") {
-        // 밑 어두운 구역 + 다리 + 덮개(위층)
-        this.add.rectangle(f.x * S, f.y * S, f.w * S, f.h * S, 0x120a06, f.id === "bed" ? 0.45 : 0.22).setOrigin(0).setDepth(1);
-        const inset = f.legR + 2;
-        o.legs = [[f.x + inset, f.y + inset], [f.x + f.w - inset, f.y + inset], [f.x + inset, f.y + f.h - inset], [f.x + f.w - inset, f.y + f.h - inset]];
-        for (const [lx, ly] of o.legs) this.add.circle(lx * S, ly * S, f.legR * S, 0x3b2a1e).setDepth(3);
-        o.sprite = this.furnImage("furn_" + f.id, f).setDepth(40);
-        o.shadow = this.add.rectangle((f.x + 3) * S, (f.y + 4) * S, f.w * S, f.h * S, 0x000000, 0.18).setOrigin(0).setDepth(39);
+        add(this.add.rectangle(f.x * S, f.y * S, f.w * S, f.h * S, 0x120a06, 0.3).setOrigin(0).setDepth(1));
+        for (const [x, y, w, h] of f.walls || []) add(this.add.rectangle(x * S, y * S, w * S, h * S, 0x8a5a30).setOrigin(0).setDepth(3));
+        o.fade.push(add(this.add.image((f.x + f.w / 2) * S, (f.y + f.h / 2) * S, f.tex).setDisplaySize(f.w * S, f.h * S).setDepth(40)));
+        for (const e of f.extras || []) o.fade.push(add(this.add.image((e.x + e.w / 2) * S, (e.y + e.h / 2) * S, e.tex).setDisplaySize(e.w * S, e.h * S).setDepth(40.5)));
+        o.box = [f.x, f.y, f.w, f.h];
       } else if (f.kind === "solid") {
-        this.add.rectangle((f.x + 3) * S, (f.y + 4) * S, f.w * S, f.h * S, 0x000000, 0.22).setOrigin(0).setDepth(3);
-        o.sprite = this.furnImage("furn_" + (f.id === "mini_fridge" ? "fridge" : f.id), f).setDepth(3);
-      } else {
-        this.add.circle((f.x + 3) * S, (f.y + 4) * S, f.r * S, 0x000000, 0.22).setDepth(3);
-        o.sprite = this.add.image(f.x * S, f.y * S, "furn_chair").setDisplaySize(f.r * 2 * S, f.r * 2 * S).setDepth(3);
+        add(this.add.rectangle((f.x + 2) * S, (f.y + 3) * S, f.w * S, f.h * S, 0x000000, 0.18).setOrigin(0).setDepth(3));
+        add(this.add.image((f.x + f.w / 2) * S, (f.y + f.h / 2) * S, f.tex).setDisplaySize(f.w * S, f.h * S).setDepth(3));
+      } else { // solidCircle (스탠드): 받침 위치에 맞춰 그림 전체를 놓음
+        const a = f.art, ax = f.x - a.w * a.ax, ay = f.y - a.h * a.ay;
+        add(this.add.circle((f.x + 1.5) * S, (f.y + 2) * S, f.r * S, 0x000000, 0.2).setDepth(3));
+        o.fade.push(add(this.add.image(ax * S, ay * S, f.tex).setOrigin(0).setDisplaySize(a.w * S, a.h * S).setDepth(41)));
+        o.box = [ax, ay, a.w, a.h];
       }
       this.furniture.push(o);
     }
   }
 
-  // 가구 그림을 자리에 맞춤. 그림은 가로로 길고 방 배치는 세로로 길면(예: 옷장) 90도 돌려서 놓음
-  furnImage(key, f) {
-    const src = this.textures.get(key).getSourceImage();
-    const rotate = (src.width > src.height) !== (f.w > f.h) && f.w !== f.h;
-    const img = this.add.image((f.x + f.w / 2) * S, (f.y + f.h / 2) * S, key);
-    return rotate ? img.setAngle(90).setDisplaySize(f.h * S, f.w * S) : img.setDisplaySize(f.w * S, f.h * S);
-  }
-
   /* ---------- 판 초기화 (다시하기) ---------- */
   resetStage() {
     this.tweens.killAll();
-    if (this.ending) { this.ending.scatter.forEach(s => s.destroy()); this.ending = null; }
+    this.ending = null;
+    if (this.puffs) this.puffs.forEach(p => p.destroy()); this.puffs = new Set();
+    this.cameras.main.setRotation(0);
     this.finalD = 0;
-    if (this.door) this.door.setAngle(90);
+    this.buildDesk();
     if (this.items) for (const it of this.items) it.spr.destroy();
     if (this.attached) for (const a of this.attached) a.spr.destroy();
     if (this.ball) { this.ball.body.destroy(); this.ball.shadow.destroy(); this.ball.eyes.forEach(e => e.destroy()); }
-    const R = ROOM1;
+    const R = STAGE1;
     this.items = []; this.attached = [];
     this.time0 = 0;
     this.timeLeft = CFG.timeLimit;
@@ -108,16 +110,18 @@ class GameScene extends Phaser.Scene {
 
     // 잡동사니 배치 (시드 고정)
     const rnd = mulberry32(20261202);
-    const solids = this.furniture.filter(f => f.kind !== "cover");
-    const inSolid = (x, y, pad) => solids.some(f => f.kind === "solidCircle" ? Math.hypot(x - f.x, y - f.y) < f.r + pad : (x > f.x - pad && x < f.x + f.w + pad && y > f.y - pad && y < f.y + f.h + pad));
+    const inRect = (x, y, pad, rx, ry, rw, rh) => x > rx - pad && x < rx + rw + pad && y > ry - pad && y < ry + rh + pad;
+    const inSolid = (x, y, pad) => this.furniture.some(f => f.kind === "solidCircle" ? Math.hypot(x - f.x, y - f.y) < f.r + pad
+      : f.kind === "solid" ? inRect(x, y, pad, f.x, f.y, f.w, f.h) : (f.walls || []).some(w => inRect(x, y, pad, ...w)));
     const legsHit = (x, y, pad) => this.furniture.some(f => f.legs && f.legs.some(([lx, ly]) => Math.hypot(x - lx, y - ly) < f.legR + pad));
     const bigs = [];
     const underBig = (x, y, L) => this.items.some(o => o.L > L * 1.5 && itemRectDist(o, x, y).d < L / 2 + 1);
-    for (const def of [...ITEMS].sort((a, c) => itemL(c) - itemL(a))) { // 큰 것부터 배치
+    const order = (d) => (d.spots ? 1000 : 0) + itemL(d);
+    for (const def of [...ITEMS].sort((a, c) => order(c) - order(a))) { // 자리 정해진 것 → 큰 것부터 배치
       for (let n = 0; n < def.count; n++) {
         let x, y, tries = 0, L = itemL(def), pad = L / 2 + 1;
         do {
-          if (def.spot) { x = def.spot[0] + (rnd() - 0.5) * 4; y = def.spot[1] + (rnd() - 0.5) * 4; }
+          if (def.spots) { const sp = def.spots[n % def.spots.length], j = tries * 0.4; x = sp[0] + (rnd() - 0.5) * j; y = sp[1] + (rnd() - 0.5) * j; }
           else {
             const zname = def.zones[Math.floor(rnd() * def.zones.length)];
             const zs = R.zones[zname], z = zs[Math.floor(rnd() * zs.length)];
@@ -125,8 +129,9 @@ class GameScene extends Phaser.Scene {
           }
           x = clamp(x, pad, R.w - pad); y = clamp(y, pad, R.h - pad);
           tries++;
-        } while (tries < 60 && (inSolid(x, y, pad) || legsHit(x, y, pad) || (L > 6 && bigs.some(b => Math.hypot(b.x - x, b.y - y) < (b.L + L) * 0.55)) || underBig(x, y, L) || Math.hypot(x - R.start[0], y - R.start[1]) < 4 + L));
-        this.spawnItem(def, x, y, rnd() * Math.PI * 2);
+        } while (tries < 60 && (inSolid(x, y, def.spots ? 0.5 : pad) || legsHit(x, y, pad) || (!def.spots && L > 6 && bigs.some(b => Math.hypot(b.x - x, b.y - y) < (b.L + L) * 0.55)) || (!def.spots && underBig(x, y, L)) || Math.hypot(x - R.start[0], y - R.start[1]) < 4 + L));
+        const rot = def.spots ? (def.spots[n % def.spots.length][2] || 0) : def.art ? (rnd() - 0.5) * 0.7 : rnd() * Math.PI * 2;
+        this.spawnItem(def, x, y, rot);
         if (L > 6) bigs.push({ x, y, L });
       }
     }
@@ -158,7 +163,7 @@ class GameScene extends Phaser.Scene {
     hideEscape();
     this.state = "PLAYING"; Game.state = "PLAYING";
     UI.show("menu", false); UI.show("result", false); UI.show("pause", false); UI.show("hud", true); UI.show("dash", true);
-    $("barStart").textContent = `${ROOM1.startD} cm`; $("barGoal").textContent = `목표 ${ROOM1.goal} cm`;
+    $("barStart").textContent = `${STAGE1.startD} cm`; $("barGoal").textContent = `목표 ${STAGE1.goal} cm`;
     this.cameras.main.setZoom(this.targetZoom());
     UI.banner("굴려라!", "작은 것부터 붙여 보세요");
   }
@@ -176,7 +181,7 @@ class GameScene extends Phaser.Scene {
   finish(clear) {
     this.state = "RESULT"; Game.state = "RESULT";
     UI.show("dash", false); $("stick").hidden = true;
-    const D = this.finalD || this.ball.D, goal = ROOM1.goal, rares = this.stats.rares.size, remain = clear ? Math.max(0, Math.floor(this.timeLeft)) : 0;
+    const D = this.finalD || this.ball.D, goal = STAGE1.goal, rares = this.stats.rares.size, remain = clear ? Math.max(0, Math.floor(this.timeLeft)) : 0;
     const parts = [
       ["최종 지름", `${D.toFixed(1)} cm × 10`, Math.round(D * 10)],
       ["붙인 물건", `${this.stats.count}개`, this.stats.count],
@@ -185,98 +190,89 @@ class GameScene extends Phaser.Scene {
     ];
     const score = parts.reduce((s, p) => s + p[2], 0);
     const stars = [clear, D >= goal * 1.5, rares >= 3];
-    $("resTitle").textContent = clear ? "탈출 성공!" : "시간 종료";
-    $("resSub").textContent = clear ? `${D.toFixed(1)} cm까지 커져서 방을 펑 터뜨리고 문 밖으로 탈출했어요.` : `${(goal - D).toFixed(1)} cm 모자랐어요. 다음엔 큰 물건부터 노려 보세요.`;
+    $("resTitle").textContent = clear ? "책상 붕괴!" : "시간 종료";
+    $("resSub").textContent = clear ? `${D.toFixed(1)} cm까지 커져서 책상을 무너뜨렸어요.` : `${(goal - D).toFixed(1)} cm 모자랐어요. 다음엔 큰 물건부터 노려 보세요.`;
     $("resStars").innerHTML = stars.map(s => `<span class="${s ? "on" : ""}">★</span>`).join("");
     $("resScore").innerHTML = parts.map(p => `<span>${p[0]} <span class="note">${p[1]}</span></span><b>${p[2].toLocaleString()}</b>`).join("") + `<span class="total">점수</span><b class="total">${score.toLocaleString()}</b>`;
-    const save = Save.load(); const r1 = save.room1 || { best: 0, stars: [false, false, false], codex: [] };
+    const save = Save.load(); const r1 = save.stage1 || { best: 0, stars: [false, false, false], codex: [] };
     r1.best = Math.max(r1.best, score); r1.stars = r1.stars.map((s, i) => s || stars[i]);
-    r1.codex = Array.from(new Set([...(r1.codex || []), ...this.stats.seen])); save.room1 = r1; Save.save(save);
+    r1.codex = Array.from(new Set([...(r1.codex || []), ...this.stats.seen])); save.stage1 = r1; Save.save(save);
     clear ? Sfx.win() : Sfx.lose();
     setTimeout(() => { if (this.state !== "RESULT") return; UI.show("result", true); $("btnAgain").focus(); }, 300);
   }
 
-  /* ---------- 엔딩: 방을 꽉 채울 만큼 부풀기 → 펑! → 작은 먼지가 문 밖으로 탈출 ---------- */
+  /* ---------- 엔딩: 위태롭게 흔들림 → 먼지 풀풀 → 책상 붕괴 → 결과 ---------- */
   startEnding() {
     if (this.state === "ENDING") return;
     this.state = "ENDING"; Game.state = "ENDING";
     UI.show("dash", false); $("stick").hidden = true; Input.touchDir = null;
-    const b = this.ball;
-    this.finalD = b.D;
-    this.ending = { t: 0, z0: this.cameras.main.zoom, D0: b.D, x0: b.x, y0: b.y, Dmax: Math.min(ROOM1.w, ROOM1.h) * 0.95, popped: false, escaping: false, done: false, scatter: [] };
-    b.vx = b.vy = 0;
-    UI.banner("목표 달성!", "어? 먼지뭉치가 계속 부풀어요…");
+    const b = this.ball, cam = this.cameras.main;
+    this.finalD = b.D; b.vx = b.vy = 0;
+    this.ending = { t: 0, z0: cam.zoom, x0: cam.midPoint.x / S, y0: cam.midPoint.y / S, tick: -1, fell: false, done: false };
+    UI.banner("목표 달성!", "어? 책상이 흔들려요…");
     Sfx.win();
   }
+  puff(x, y, size, rise, dur) {
+    const p = this.add.image(x * S, y * S, "puff").setDisplaySize(size * S, size * S).setDepth(60).setAlpha(0).setRotation(Math.random() * 6);
+    this.puffs.add(p);
+    this.tweens.add({ targets: p, alpha: { from: 0.9, to: 0 }, y: (y - rise) * S, scaleX: p.scaleX * 1.9, scaleY: p.scaleY * 1.9, duration: dur, ease: "Quad.easeOut", onComplete: () => { this.puffs.delete(p); p.destroy(); } });
+  }
   stepEnding(dt) {
-    const e = this.ending, b = this.ball, CX = ROOM1.w / 2, CY = ROOM1.h / 2;
+    const e = this.ending, cam = this.cameras.main, R = STAGE1, SHAKE = 3.0;
     e.t += dt;
-    const GROW = 2.2, POP = 2.5, ESC = 3.4;
-    if (e.t < GROW) { // 1) 방 크기만큼 부풀기
-      const k = e.t / GROW, ease = k * k * k;
-      b.D = e.D0 + (e.Dmax - e.D0) * ease;
-      b.x = e.x0 + (CX - e.x0) * Math.min(1, k * 1.6); b.y = e.y0 + (CY - e.y0) * Math.min(1, k * 1.6);
-      this.roll(1, 0, dt * 1.5);
-      if (Math.floor(e.t * 6) !== e.lastTick) { e.lastTick = Math.floor(e.t * 6); this.cameras.main.shake(120, 0.002 + 0.01 * ease); Sfx.tone(180 + 400 * ease, 0.1, "sine", 0.06, 1.3); }
-    } else if (!e.popped && e.t >= POP) { // 2) 펑!
-      e.popped = true; this.pop();
-    }
-    if (e.popped && !e.escaping && e.t >= ESC) { // 3) 작은 먼지 등장 → 문으로
-      e.escaping = true;
-      b.D = 16; b.x = CX; b.y = CY; b.face = { x: 1, y: 0 };
-      [b.body, b.shadow, ...b.eyes].forEach(o => o.setVisible(true));
-      this.tweens.add({ targets: this.door, angle: 5, duration: 450, ease: "Back.easeOut" });
-      UI.banner("탈출!", "다음 방으로");
-    }
-    if (e.escaping && !e.done) {
-      const tx = ROOM1.w + 40, ty = ROOM1.door.y + ROOM1.door.h / 2;
-      const dx = tx - b.x, dy = ty - b.y, l = Math.hypot(dx, dy), sp = 150 * dt;
-      if (l > sp) { b.x += dx / l * sp; b.y += dy / l * sp; b.face = { x: dx / l, y: dy / l }; }
-      if (b.x > ROOM1.w + 30 || l <= sp) {
-        e.done = true;
-        // 문 밖 = 흰 화면 위의 먼지뭉치
-        drawBunny($("escapeBall"), false);
-        const esc = $("escape"); esc.hidden = false; void esc.offsetWidth; esc.classList.add("on");
-        UI.show("hud", false);
-        setTimeout(() => { if (this.state === "ENDING") { $("escape").classList.add("top"); $("result").classList.add("after-escape"); this.finish(true); } }, 2200);
+    if (e.t < SHAKE) {
+      const k = e.t / SHAKE, tick = Math.floor(e.t * 7);
+      if (tick !== e.tick) {
+        e.tick = tick;
+        cam.shake(170, 0.002 + 0.012 * k * k);
+        Sfx.tone(55 + Math.random() * 35, 0.18, "sawtooth", 0.025 + 0.05 * k, 0.85); // 삐걱
+        for (let i = 0; i < 2 + Math.floor(k * 8); i++) { // 가장자리에서 먼지가 풀풀
+          const onEdge = Math.random() < 0.5, x = onEdge ? (Math.random() < 0.5 ? 2 : R.w - 2) : Math.random() * R.w, y = onEdge ? Math.random() * R.h : R.h - Math.random() * 4;
+          this.puff(x, y, 8 + Math.random() * 14 * (0.5 + k), 10 + Math.random() * 20, 900 + Math.random() * 600);
+        }
+        for (let i = 0; i < 10; i++) { // 물건이 달달 떨림
+          const it = this.items[Math.floor(Math.random() * this.items.length)];
+          if (it) it.spr.setPosition((it.x + (Math.random() - 0.5) * 0.8 * (0.3 + k)) * S, (it.y + (Math.random() - 0.5) * 0.8 * (0.3 + k)) * S);
+        }
       }
+      cam.setRotation(Math.sin(e.t * 17) * 0.014 * k); // 책상이 기우뚱
+    } else if (!e.fell) { e.fell = true; this.collapse(); }
+    if (e.fell && !e.done && e.t >= SHAKE + 1.7) {
+      e.done = true;
+      drawBunny($("escapeBall"), false);
+      const esc = $("escape"); esc.hidden = false; void esc.offsetWidth; esc.classList.add("on");
+      UI.show("hud", false);
+      setTimeout(() => { if (this.state === "ENDING") { $("escape").classList.add("top"); $("result").classList.add("after-escape"); this.finish(true); } }, 2200);
     }
   }
-  pop() {
-    const b = this.ball, R = b.D / 2, cam = this.cameras.main;
-    [b.body, b.shadow, ...b.eyes].forEach(o => o.setVisible(false));
-    cam.flash(260, 255, 248, 236); cam.shake(600, 0.02);
-    UI.banner("펑!");
-    Sfx.pop();
-    // 붙어 있던 물건들이 방 안으로 흩어짐
-    for (const a of this.attached) {
-      const ang = Math.random() * Math.PI * 2, r = R * (0.3 + Math.random() * 0.75);
-      const tx = clamp(b.x + Math.cos(ang) * r, 5, ROOM1.w - 5), ty = clamp(b.y + Math.sin(ang) * r, 5, ROOM1.h - 5);
-      a.spr.setVisible(true).setAlpha(1).setDepth(2).setDisplaySize(a.def.w * S, a.def.h * S);
-      this.tweens.add({ targets: a.spr, x: tx * S, y: ty * S, rotation: Math.random() * 12, duration: 700 + Math.random() * 500, ease: "Cubic.easeOut" });
-      this.ending.scatter.push(a.spr);
-    }
-    this.attached = [];
-    // 먼지 구름
-    for (let i = 0; i < 90; i++) {
-      const ang = Math.random() * Math.PI * 2, sz = (8 + Math.random() * 30) * S, r = R * (0.2 + Math.random() * 0.9);
-      const p = this.add.image(b.x * S, b.y * S, "dustball_body").setDisplaySize(sz, sz).setDepth(30).setAlpha(0.95);
-      this.tweens.add({ targets: p, x: (b.x + Math.cos(ang) * r) * S, y: (b.y + Math.sin(ang) * r) * S, alpha: 0, scaleX: p.scaleX * 2.2, scaleY: p.scaleY * 2.2, duration: 900 + Math.random() * 700, ease: "Quad.easeOut", onComplete: () => p.destroy() });
-    }
+  collapse() {
+    const cam = this.cameras.main, R = STAGE1, CX = R.w / 2 * S;
+    cam.setRotation(0); cam.shake(900, 0.03); cam.flash(220, 240, 228, 210);
+    UI.banner("와르르!", "책상이 무너졌어요");
+    Sfx.pop(); Sfx.bump(1.2);
+    const fall = (o, side, delay, ang) => this.tweens.add({ targets: o, y: o.y + (110 + Math.random() * 90) * S, x: o.x + side * (8 + Math.random() * 30) * S, angle: o.angle + ang, duration: 1000 + Math.random() * 400, delay, ease: "Quad.easeIn" });
+    // 상판: 가운데가 꺾이며 양쪽이 안쪽으로 기울어 떨어짐
+    this.tweens.add({ targets: this.deskL, angle: 14, duration: 350, ease: "Quad.easeIn", onComplete: () => fall(this.deskL, -1, 0, 10) });
+    this.tweens.add({ targets: this.deskR, angle: -14, duration: 350, ease: "Quad.easeIn", onComplete: () => fall(this.deskR, 1, 0, -10) });
+    const rest = [...this.deskObjs.filter(o => o !== this.deskL && o !== this.deskR), ...this.items.map(i => i.spr), ...this.attached.map(a => a.spr), this.ball.body, this.ball.shadow, ...this.ball.eyes];
+    for (const o of rest) { if (!o || !o.active) continue; const side = o.x < CX ? -1 : 1; fall(o, side, 120 + Math.random() * 300, side * (10 + Math.random() * 50)); }
+    // 큰 먼지 구름
+    for (let i = 0; i < 70; i++) this.time.delayedCall(250 + Math.random() * 700, () => this.puff(Math.random() * R.w, R.h * (0.2 + Math.random() * 0.9), 30 + Math.random() * 50, 15 + Math.random() * 30, 1400 + Math.random() * 900));
   }
 
-  targetZoom() {
-    // 마우스 휠 배율(zoomMul): 1 = 기본, 최대는 방 전체가 화면에 들어오는 배율
-    const base = this.ball.D * CFG.viewMul;
-    Input.zoomMul = clamp(Input.zoomMul, 0.6, this.roomFitMul());
-    let viewCm = base * Input.zoomMul * (Input.peek() && this.state === "PLAYING" ? 2.2 : 1);
-    viewCm = Math.min(viewCm, base * Math.max(this.roomFitMul(), 2.2));
-    return this.scale.width / (viewCm * S);
-  }
-  roomFitMul() {
+  deskFitCm() { // 책상 전체가 화면에 들어오는 화면 폭(cm)
     const aspect = this.scale.width / this.scale.height;
-    const roomCm = Math.max(ROOM1.w * 1.08, ROOM1.h * 1.25 * aspect); // 화면 폭 기준으로 방 전체가 보이는 폭(cm)
-    return Math.max(1, roomCm / (this.ball.D * CFG.viewMul));
+    return Math.max(STAGE1.w * 1.1, STAGE1.h * 1.22 * aspect);
+  }
+  // 화면 폭 = 지름 × viewMul. 단 그림이 원본보다 너무 크게 늘어나 흐려지지 않게 최소 MIN_VIEW_CM 까지만 확대
+  baseViewCm() { return Math.min(Math.max(this.ball.D * CFG.viewMul, MIN_VIEW_CM), this.deskFitCm()); }
+  roomFitMul() { return this.deskFitCm() / this.baseViewCm(); } // 마우스 휠 줌아웃 한계
+  targetZoom() {
+    // 화면 폭 = 지름 × viewMul, 단 책상 전체가 보이는 폭까지만 (휠·Shift 로 책상 전체까지 줌아웃)
+    Input.zoomMul = clamp(Input.zoomMul, 0.6, this.roomFitMul());
+    const peek = Input.peek() && this.state === "PLAYING" ? 2.2 : 1;
+    const viewCm = Math.min(this.baseViewCm() * Input.zoomMul * peek, this.deskFitCm());
+    return this.scale.width / (viewCm * S);
   }
 
   /* ---------- 매 프레임 ---------- */
@@ -287,19 +283,22 @@ class GameScene extends Phaser.Scene {
     if (this.state === "ENDING") {
       this.stepEnding(dt);
       // 엔딩 진행도에 맞춰 방 전체가 보이게 줌아웃 (1.2초 동안)
-      const e = this.ending, fz = Math.min(this.scale.width / (ROOM1.w * 1.15 * S), this.scale.height / (ROOM1.h * 1.3 * S));
+      const e = this.ending, fz = Math.min(this.scale.width / (STAGE1.w * 1.15 * S), this.scale.height / (STAGE1.h * 1.45 * S));
       const k = clamp(e.t / 1.2, 0, 1), sm = k * k * (3 - 2 * k);
       cam.setZoom(e.z0 + (fz - e.z0) * sm);
-      cam.centerOn((e.x0 + (ROOM1.w / 2 - e.x0) * sm) * S, (e.y0 + (ROOM1.h / 2 - e.y0) * sm) * S);
+      cam.centerOn((e.x0 + (STAGE1.w / 2 - e.x0) * sm) * S, (e.y0 + (STAGE1.h / 2 - e.y0) * sm) * S);
     } else if (this.state !== "MENU") {
       const tz = this.targetZoom();
       cam.setZoom(cam.zoom + (tz - cam.zoom) * Math.min(1, dt * 3.2));
-      // 휠로 많이 줌아웃할수록 카메라 중심을 방 가운데로 옮겨 방 전체가 보이게 함
-      const fit = this.roomFitMul(), k = fit > 1 ? clamp((Input.zoomMul - 1) / (fit - 1), 0, 1) : 0;
-      cam.centerOn((this.ball.x + (ROOM1.w / 2 - this.ball.x) * k) * S, (this.ball.y + (ROOM1.h / 2 - this.ball.y) * k) * S);
+      // 먼지뭉치를 따라가되 책상 밖이 많이 보이지 않게 중심을 제한 (화면이 책상보다 크면 책상 가운데)
+      const vw = this.scale.width / (cam.zoom * S), vh = this.scale.height / (cam.zoom * S), m = 6, bb = this.ball;
+      const cx = vw >= STAGE1.w + 2 * m ? STAGE1.w / 2 : clamp(bb.x, vw / 2 - m, STAGE1.w - vw / 2 + m);
+      const cy = vh >= STAGE1.h + 2 * m ? STAGE1.h / 2 : clamp(bb.y, vh / 2 - m, STAGE1.h - vh / 2 + m);
+      const mx = cam.midPoint.x / S, my = cam.midPoint.y / S, kk = Math.min(1, dt * 8);
+      cam.centerOn((mx + (cx - mx) * kk) * S, (my + (cy - my) * kk) * S);
     } else {
-      const tz = Math.min(this.scale.width / (ROOM1.w * S * 1.1), this.scale.height / (ROOM1.h * S * 1.25));
-      cam.setZoom(tz); cam.centerOn(ROOM1.w * S / 2, ROOM1.h * S / 2 + 10 * S);
+      const tz = Math.min(this.scale.width / (STAGE1.w * S * 1.1), this.scale.height / (STAGE1.h * S * 1.25));
+      cam.setZoom(tz); cam.centerOn(STAGE1.w * S / 2, STAGE1.h * S / 2 + 10 * S);
     }
     this.syncBall(dt);
     this.updateCovers();
@@ -313,7 +312,7 @@ class GameScene extends Phaser.Scene {
     this.timeLeft -= dt;
     if (!this.hurried && this.timeLeft <= 30) { this.hurried = true; UI.banner("30초 남음!", "서둘러요"); }
     if (this.hurried && Math.ceil(this.timeLeft) !== this._lastTick && this.timeLeft <= 10) { this._lastTick = Math.ceil(this.timeLeft); Sfx.tick(); }
-    if (this.timeLeft <= 0) { this.timeLeft = 0; this.updateHud(); if (b.D >= ROOM1.goal) this.startEnding(); else this.finish(false); return; }
+    if (this.timeLeft <= 0) { this.timeLeft = 0; this.updateHud(); if (b.D >= STAGE1.goal) this.startEnding(); else this.finish(false); return; }
 
     // 이동(관성): 몸집이 클수록 최고 속도↑, 가속·방향 전환↓
     const maxSpd = CFG.speed * (8 * Math.pow(b.D, 0.8) + 6);
@@ -350,8 +349,8 @@ class GameScene extends Phaser.Scene {
       if (vn < 0) { b.vx -= 1.25 * vn * nx; b.vy -= 1.25 * vn * ny; hardest = Math.max(hardest, -vn); }
     };
     // 벽
-    if (b.x - R < 0) hit(1, 0, R - b.x); if (b.x + R > ROOM1.w) hit(-1, 0, b.x + R - ROOM1.w);
-    if (b.y - R < 0) hit(0, 1, R - b.y); if (b.y + R > ROOM1.h) hit(0, -1, b.y + R - ROOM1.h);
+    if (b.x - R < 0) hit(1, 0, R - b.x); if (b.x + R > STAGE1.w) hit(-1, 0, b.x + R - STAGE1.w);
+    if (b.y - R < 0) hit(0, 1, R - b.y); if (b.y + R > STAGE1.h) hit(0, -1, b.y + R - STAGE1.h);
     // 가구
     const circ = (cx, cy, cr) => { const dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy); if (d < R + cr && d > 1e-6) hit(dx / d, dy / d, R + cr - d); };
     const rect = (x, y, w, h) => {
@@ -367,7 +366,7 @@ class GameScene extends Phaser.Scene {
       else if (f.kind === "solidCircle") circ(f.x, f.y, f.r);
       else {
         if (b.D > f.clearance) rect(f.x, f.y, f.w, f.h);
-        else for (const [lx, ly] of f.legs) circ(lx, ly, f.legR);
+        else { for (const [lx, ly] of f.legs || []) circ(lx, ly, f.legR); for (const w of f.walls || []) rect(...w); }
       }
     }
     // 잡동사니: 흡수 또는 튕김
@@ -382,11 +381,11 @@ class GameScene extends Phaser.Scene {
       } else if (q.d < R) {
         if (it.L <= b.D * CFG.pushRatio) { // 아직 못 붙이지만 밀 수는 있는 크기: 물건이 밀려남
           const pen = R - q.d;
-          it.x = clamp(it.x - q.nx * pen * 0.85, it.L / 2, ROOM1.w - it.L / 2); it.y = clamp(it.y - q.ny * pen * 0.85, it.L / 2, ROOM1.h - it.L / 2);
+          it.x = clamp(it.x - q.nx * pen * 0.85, it.L / 2, STAGE1.w - it.L / 2); it.y = clamp(it.y - q.ny * pen * 0.85, it.L / 2, STAGE1.h - it.L / 2);
           it.spr.setPosition(it.x * S, it.y * S);
           b.x += q.nx * pen * 0.15; b.y += q.ny * pen * 0.15;
           const vn = b.vx * q.nx + b.vy * q.ny; if (vn < 0) { b.vx -= vn * q.nx * 0.35; b.vy -= vn * q.ny * 0.35; }
-        } else hit(q.nx, q.ny, R - q.d);
+        } else if (!it.def.flat) hit(q.nx, q.ny, R - q.d); // 납작한 물건은 위로 타고 넘어감
       }
     }
     // 세게 부딪히면 물건이 떨어짐
@@ -437,9 +436,9 @@ class GameScene extends Phaser.Scene {
     for (let i = 0; i < n && pool.length; i++) {
       const a = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
       this.attached.splice(this.attached.indexOf(a), 1);
-      b.V = Math.max(ballVol(ROOM1.startD), b.V - CFG.growth * itemVol(a.def));
+      b.V = Math.max(ballVol(STAGE1.startD), b.V - CFG.growth * itemVol(a.def));
       const ang = Math.random() * Math.PI * 2, dist = R * 1.4 + itemL(a.def) + 3;
-      const tx = clamp(b.x + Math.cos(ang) * dist, 2, ROOM1.w - 2), ty = clamp(b.y + Math.sin(ang) * dist, 2, ROOM1.h - 2);
+      const tx = clamp(b.x + Math.cos(ang) * dist, 2, STAGE1.w - 2), ty = clamp(b.y + Math.sin(ang) * dist, 2, STAGE1.h - 2);
       const it = { def: a.def, x: tx, y: ty, rot: Math.random() * 6.28, L: itemL(a.def), cr: (a.def.w + a.def.h) / 4, spr: a.spr, pickAt: this.time.now + 900 };
       a.spr.setDepth(2).setAlpha(1);
       this.tweens.add({ targets: a.spr, x: tx * S, y: ty * S, rotation: it.rot, duration: 380, ease: "Quad.easeOut" });
@@ -460,7 +459,7 @@ class GameScene extends Phaser.Scene {
       this.cameras.main.setZoom(this.cameras.main.zoom * 1.12); // 줌아웃 전에 살짝 당겼다가 놓기
     } else if (si < this.stageIdx) this.stageIdx = si;
     this.refreshTints();
-    if (!this.goalReached && D >= ROOM1.goal) {
+    if (!this.goalReached && D >= STAGE1.goal) {
       this.goalReached = true;
       if (!continueAfterGoal) { this.updateHud(); this.startEnding(); }
       else { UI.banner("목표 달성!", "60 cm까지 가면 별 하나 더"); Sfx.win(); }
@@ -520,12 +519,16 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  // 책꽂이 밑·스탠드 밑으로 들어가면 위에 그려진 그림을 반투명하게
   updateCovers() {
-    const b = this.ball;
+    const b = this.ball, r = b.D / 2;
     for (const f of this.furniture) {
-      if (f.kind !== "cover") continue;
-      const under = this.state !== "MENU" && b.x > f.x - b.D / 2 && b.x < f.x + f.w + b.D / 2 && b.y > f.y - b.D / 2 && b.y < f.y + f.h + b.D / 2 && b.D <= f.clearance;
-      const ta = under ? 0.28 : 1; f.sprite.setAlpha(f.sprite.alpha + (ta - f.sprite.alpha) * 0.15); f.shadow.setAlpha(f.sprite.alpha * 0.18);
+      if (!f.fade.length) continue;
+      const [x, y, w, h] = f.box;
+      const play = this.state === "PLAYING" || this.state === "PAUSED";
+      const under = play && b.x > x - r && b.x < x + w + r && b.y > y - r && b.y < y + h + r && (f.kind !== "cover" || b.D <= f.clearance);
+      const ta = under ? 0.3 : 1;
+      for (const o of f.fade) o.setAlpha(o.alpha + (ta - o.alpha) * 0.15);
     }
   }
 
@@ -544,7 +547,7 @@ class GameScene extends Phaser.Scene {
       const c = Math.cos(it.rot), s = Math.sin(it.rot), hw = it.def.w / 2, hh = it.def.h / 2;
       g.strokePoints([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([lx, ly]) => ({ x: (it.x + lx * c - ly * s) * S, y: (it.y + lx * s + ly * c) * S })), true);
     }
-    for (const f of this.furniture) { g.lineStyle(2 / this.cameras.main.zoom, 0xffcc00, 0.9); if (f.kind === "solidCircle") g.strokeCircle(f.x * S, f.y * S, f.r * S); else g.strokeRect(f.x * S, f.y * S, f.w * S, f.h * S); if (f.legs) f.legs.forEach(([x, y]) => g.strokeCircle(x * S, y * S, f.legR * S)); }
+    for (const f of this.furniture) { g.lineStyle(2 / this.cameras.main.zoom, 0xffcc00, 0.9); if (f.kind === "solidCircle") g.strokeCircle(f.x * S, f.y * S, f.r * S); else g.strokeRect(f.x * S, f.y * S, f.w * S, f.h * S); if (f.legs) f.legs.forEach(([x, y]) => g.strokeCircle(x * S, y * S, f.legR * S)); (f.walls || []).forEach(([x, y, w, h]) => g.strokeRect(x * S, y * S, w * S, h * S)); }
   }
 
   updateHud(force) {
@@ -552,7 +555,7 @@ class GameScene extends Phaser.Scene {
     const tl = UI.fmtTime(this.timeLeft); if (force || tl !== this._t) { this._t = tl; $("timer").textContent = tl; $("timer").classList.toggle("hurry", this.timeLeft <= 30); }
     const ds = b.D.toFixed(1); if (force || ds !== this._d) {
       this._d = ds; $("size").innerHTML = `${ds} <small>cm</small>`;
-      const p = clamp(Math.log(b.D / ROOM1.startD) / Math.log(ROOM1.goal / ROOM1.startD), 0, 1);
+      const p = clamp(Math.log(b.D / STAGE1.startD) / Math.log(STAGE1.goal / STAGE1.startD), 0, 1);
       $("barFill").style.width = (p * 100).toFixed(1) + "%";
       $("stageName").textContent = `${this.stageIdx + 1}단계 · ${SIZE_STAGES[this.stageIdx].name}`;
     }

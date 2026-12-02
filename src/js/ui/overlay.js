@@ -18,7 +18,7 @@ const UI = {
   fmtTime(s) { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; },
 };
 const Save = {
-  key: "dustbunny_proto_v1",
+  key: "dustbunny_v1",
   load() { try { return JSON.parse(localStorage.getItem(this.key)) || {}; } catch (e) { return {}; } },
   save(d) { try { localStorage.setItem(this.key, JSON.stringify(d)); } catch (e) {} },
 };

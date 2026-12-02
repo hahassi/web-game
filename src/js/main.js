@@ -4,7 +4,7 @@
    부트 + UI 연결
    ===================================================================== */
 const game = new Phaser.Game({
-  type: Phaser.AUTO, parent: "game", backgroundColor: "#2a211c",
+  type: Phaser.AUTO, parent: "game", backgroundColor: "#d9b8a8",
   scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
   render: { antialias: true, roundPixels: false },
   scene: [GameScene],
@@ -21,7 +21,7 @@ function drawBunny(c, withItems) {
   const art = s.hasPlayerArt;
   if (art) ctx.drawImage(img("player_body"), W * 0.04, W * 0.04, W * 0.92, W * 0.92);
   else ctx.drawImage(img("dustball_body"), W * 0.08, W * 0.08, W * 0.84, W * 0.84);
-  const stuck = withItems ? [["item_coin", 0.22, 0.3, 0.14, 0.14, -0.4], ["item_lego", 0.66, 0.62, 0.17, 0.085, 0.6], ["item_crumb", 0.3, 0.68, 0.09, 0.07, 0.2], ["item_clip", 0.62, 0.22, 0.15, 0.05, 0.9]] : [];
+  const stuck = withItems ? [["item_coin", 0.22, 0.3, 0.14, 0.14, -0.4], ["item_pink_flower_sticker", 0.68, 0.62, 0.13, 0.13, 0.6], ["item_crumb", 0.3, 0.68, 0.09, 0.07, 0.2], ["item_bear_face_badge", 0.62, 0.22, 0.13, 0.13, 0.3]] : [];
   for (const [k, x, y, w, h, r] of stuck) { ctx.save(); ctx.translate(x * W, y * W); ctx.rotate(r); ctx.drawImage(img(k), -w * W / 2, -h * W / 2, w * W, h * W); ctx.restore(); }
   if (art) { ctx.drawImage(img("player_eyes"), W * 0.04, W * 0.04, W * 0.92, W * 0.92); return; } // 몸통과 같은 자리에 겹침
   for (const ex of [0.4, 0.6]) {
