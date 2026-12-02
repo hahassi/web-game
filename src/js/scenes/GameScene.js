@@ -5,6 +5,12 @@
    ===================================================================== */
 const Game = { state: "MENU", scene: null, togglePause() {} };
 
+// 구 표면의 점 v 를 이동 방향 (ux, uy) 으로 angle 만큼 굴림 (회전축 = (-uy, ux, 0))
+function rotOnSphere([x, y, z], ux, uy, angle) {
+  const ax = -uy, ay = ux, c = Math.cos(angle), s = Math.sin(angle), dot = ax * x + ay * y;
+  const cx = ay * z, cy = -ax * z, cz = ax * y - ay * x;
+  return [x * c + cx * s + ax * dot * (1 - c), y * c + cy * s + ay * dot * (1 - c), z * c + cz * s];
+}
 class GameScene extends Phaser.Scene {
   constructor() { super("Game"); }
 
@@ -101,11 +107,11 @@ class GameScene extends Phaser.Scene {
     // 먼지뭉치
     this.ball = {
       x: R.start[0], y: R.start[1], vx: 0, vy: 0, V: ballVol(R.startD), D: R.startD,
-      face: { x: 0, y: -1 }, spin: 0, blinkT: 2,
+      face: { x: 0, y: -1 }, spin: 0, blinkT: 2, pupil: [0, 0, 1], // pupil: 눈알(작은 공) 표면 위 검은동자 방향',
       shadow: this.add.image(0, 0, "shadow").setDepth(4),
       body: this.hasPlayerArt ? this.add.image(0, 0, "player_body").setOrigin(0.5, PLAYER_ART.centerY).setDepth(5) : this.add.image(0, 0, "dustball_body").setDepth(5),
       eyes: this.hasPlayerArt ? (this.eyeSplit
-        ? [this.add.image(0, 0, "eyes_base").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(8), this.add.image(0, 0, "eyes_pupil").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(9)]
+        ? [this.add.image(0, 0, "eyes_base").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(8), ...this.eyeSplit.eyes.map((e, i) => this.add.image(0, 0, "eyes_pupil_" + i).setDepth(9))]
         : [this.add.image(0, 0, "player_eyes").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(8)])
         : [this.add.image(0, 0, "eye_white").setDepth(8), this.add.image(0, 0, "eye_white").setDepth(8), this.add.image(0, 0, "eye_pupil").setDepth(9), this.add.image(0, 0, "eye_pupil").setDepth(9)],
     };
@@ -322,6 +328,7 @@ class GameScene extends Phaser.Scene {
     const tAcc = 0.22 + b.D * 0.012;
     const acc = CFG.accel * maxSpd / tAcc;
     const dir = Input.dir();
+    this.lookDir = dir; // 눈알이 조작 방향을 따라 굴러가게
     this.dashCd = Math.max(0, this.dashCd - dt); this.dashT = Math.max(0, this.dashT - dt);
     if (Input.dashPressed) {
       Input.dashPressed = false;
@@ -513,9 +520,22 @@ class GameScene extends Phaser.Scene {
     if (this.hasPlayerArt) { // 눈 이미지를 몸통과 같은 크기로 겹치고, 가는 방향으로 살짝 치우치게 + 눈 깜빡임
       const ey = by + (PLAYER_ART.eyesY - PLAYER_ART.centerY) * artW, ex = bx + fx * Rpx * 0.1, eyY = ey + fy * Rpx * 0.07;
       b.eyes[0].setPosition(ex, eyY).setDisplaySize(artW, artW * blink);
-      if (b.eyes[1]) { // 검은동자: 굴러가는 방향으로 흰자 안에서 움직임
-        const m = artW * this.eyeSplit.move;
-        b.eyes[1].setPosition(ex + fx * m, eyY + fy * m * blink).setDisplaySize(artW, artW * blink);
+      if (this.eyeSplit) { // 검은동자: 조작 방향(없으면 가던 방향)으로 눈알 표면을 따라 도로록 굴러감
+        const d = this.state === "PLAYING" ? this.lookDir : null;
+        const t = d ? [d.x * 0.8, d.y * 0.8, 0.6] : [fx * 0.5, fy * 0.5, 0.87], p = b.pupil;
+        const dot = clamp(p[0] * t[0] + p[1] * t[1] + p[2] * t[2], -1, 1), ang = Math.acos(dot);
+        if (ang > 1e-4) { // 구면 위에서 일정 속도로 회전(slerp)
+          const step = Math.min(ang, dt * 9), s = Math.sin(ang), a = Math.sin(ang - step) / s, c = Math.sin(step) / s;
+          b.pupil = [p[0] * a + t[0] * c, p[1] * a + t[1] * c, p[2] * a + t[2] * c];
+        }
+        const [qx, qy, qz] = b.pupil, E = this.eyeSplit, sc = artW / E.w, show = qz > -0.1;
+        E.eyes.forEach((e, i) => {
+          const travel = (e.wr - e.r * (0.55 + 0.45 * Math.max(0, qz))) * 0.98; // 검은동자가 흰자 밖으로 안 나가게
+          const px = ex + (e.ex / E.w - 0.5) * artW + qx * travel * sc;
+          const py = eyY + (e.ey / E.h - PLAYER_ART.eyesY) * artW * blink + qy * travel * sc * blink;
+          const k = 0.55 + 0.45 * Math.max(0, qz); // 옆으로 돌수록 작아 보임
+          b.eyes[i + 1].setVisible(show && blink > 0.5).setPosition(px, py).setDisplaySize(e.size * sc * k, e.size * sc * k * blink);
+        });
       }
       return;
     }

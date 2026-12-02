@@ -32,15 +32,16 @@ function upscaleArt(img, cm) {
   }
   return cur;
 }
-// 디자이너 눈 그림(흰자+테두리+검은동자 한 장)에서 검은동자만 떼어 냄
+// 디자이너 눈 그림(흰자+테두리+검은동자 한 장)을 눈알과 검은동자로 나눔
 // 어두운 덩어리 중 투명 바깥과 닿는 것 = 테두리, 흰자에 둘러싸인 것 = 검은동자
-// 결과: eyes_base(검은동자 자리를 흰자로 메운 눈), eyes_pupil(검은동자만), 둘 다 원본과 같은 크기라 그대로 겹침
+// 결과 텍스처: eyes_base(검은동자 자리를 흰자로 메운 눈), eyes_pupil_0·1…(검은동자 하나씩)
+// 반환: 눈마다 흰자 중심·반지름과 검은동자 반지름 (원본 이미지 픽셀 단위)
 function splitEyes(scene, key) {
   const src = scene.textures.get(key).getSourceImage(), w = src.width, h = src.height;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const ctx = c.getContext("2d"); ctx.drawImage(src, 0, 0);
   let img; try { img = ctx.getImageData(0, 0, w, h); } catch (e) { return null; }
-  const d = img.data, N = w * h, lab = new Int32Array(N).fill(-1);
+  const d = img.data, N = w * h, lab = new Int32Array(N).fill(-1), outerLab = new Set();
   const dark = (i) => d[i * 4 + 3] > 100 && d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] < 330;
   const pupils = [];
   for (let i = 0; i < N; i++) {
@@ -55,7 +56,8 @@ function splitEyes(scene, key) {
         else if (lab[n] === -1 && dark(n)) { lab[n] = i; q.push(n); }
       }
     }
-    if (!outer && comp.length > 12) {
+    if (outer) { outerLab.add(i); continue; }
+    if (comp.length > 12) {
       let sx = 0, sy = 0; for (const p of comp) { sx += p % w; sy += (p / w) | 0; }
       const cx = sx / comp.length, cy = sy / comp.length;
       let r = 0; for (const p of comp) r = Math.max(r, Math.hypot(p % w - cx, ((p / w) | 0) - cy));
@@ -63,18 +65,35 @@ function splitEyes(scene, key) {
     }
   }
   if (!pupils.length) return null;
-  const base = document.createElement("canvas"), pup = document.createElement("canvas");
-  base.width = pup.width = w; base.height = pup.height = h;
-  const bctx = base.getContext("2d"), pctx = pup.getContext("2d");
-  bctx.drawImage(src, 0, 0);
+  // 흰자 크기: 검은동자 중심에서 사방으로 테두리에 닿을 때까지 재서 흰자 중심과 반지름을 구함
   for (const p of pupils) {
-    // 검은동자(반짝이 포함)를 원 모양으로 잘라 옮기고, 원래 자리는 흰자색으로 메움
-    pctx.save(); pctx.beginPath(); pctx.arc(p.cx, p.cy, p.r, 0, Math.PI * 2); pctx.clip(); pctx.drawImage(src, 0, 0); pctx.restore();
-    bctx.fillStyle = "#ffffff"; bctx.beginPath(); bctx.arc(p.cx, p.cy, p.r + 0.5, 0, Math.PI * 2); bctx.fill();
+    const hits = [];
+    for (let k = 0; k < 24; k++) {
+      const a = k / 24 * Math.PI * 2;
+      for (let t = p.r; t < w / 2; t += 0.5) {
+        const x = Math.round(p.cx + Math.cos(a) * t), y = Math.round(p.cy + Math.sin(a) * t);
+        if (x < 0 || y < 0 || x >= w || y >= h) break;
+        const n = y * w + x;
+        if (d[n * 4 + 3] <= 100 || outerLab.has(lab[n])) { hits.push([x, y]); break; }
+      }
+    }
+    p.ex = hits.reduce((s2, q) => s2 + q[0], 0) / hits.length; p.ey = hits.reduce((s2, q) => s2 + q[1], 0) / hits.length;
+    p.wr = Math.min(...hits.map(([x, y]) => Math.hypot(x - p.ex, y - p.ey)));
   }
-  for (const [k, cv] of [["eyes_base", base], ["eyes_pupil", pup]]) { if (scene.textures.exists(k)) scene.textures.remove(k); scene.textures.addCanvas(k, cv); }
-  // 검은동자가 흰자 밖으로 나가지 않을 만큼만 움직이게 (원본 이미지 폭 대비 비율)
-  return { move: Math.min(...pupils.map(p => p.r)) * 0.85 / w };
+  const base = document.createElement("canvas"); base.width = w; base.height = h;
+  const bctx = base.getContext("2d"); bctx.drawImage(src, 0, 0);
+  pupils.forEach((p, i) => {
+    // 검은동자(반짝이 포함)를 원 모양으로 잘라 따로 담고, 원래 자리는 흰자색으로 메움
+    const size = Math.ceil(p.r * 2) + 2, pc = document.createElement("canvas"); pc.width = pc.height = size;
+    const pctx = pc.getContext("2d"); pctx.beginPath(); pctx.arc(size / 2, size / 2, p.r, 0, Math.PI * 2); pctx.clip();
+    pctx.drawImage(src, p.cx - size / 2, p.cy - size / 2, size, size, 0, 0, size, size);
+    bctx.fillStyle = "#ffffff"; bctx.beginPath(); bctx.arc(p.cx, p.cy, p.r + 0.5, 0, Math.PI * 2); bctx.fill();
+    const k = "eyes_pupil_" + i; if (scene.textures.exists(k)) scene.textures.remove(k); scene.textures.addCanvas(k, pc);
+    p.size = size;
+  });
+  if (scene.textures.exists("eyes_base")) scene.textures.remove("eyes_base");
+  scene.textures.addCanvas("eyes_base", base);
+  return { w, h, eyes: pupils };
 }
 function canvasTex(scene, key, w, h, draw, opts = {}) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
