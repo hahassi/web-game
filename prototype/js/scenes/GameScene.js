@@ -247,7 +247,7 @@ class GameScene extends Phaser.Scene {
     [b.body, b.shadow, ...b.eyes].forEach(o => o.setVisible(false));
     cam.flash(260, 255, 248, 236); cam.shake(600, 0.02);
     UI.banner("펑!");
-    Sfx.noise(0.6, 0.35, 900); Sfx.tone(70, 0.6, "sine", 0.35, 0.4);
+    Sfx.pop();
     // 붙어 있던 물건들이 방 안으로 흩어짐
     for (const a of this.attached) {
       const ang = Math.random() * Math.PI * 2, r = R * (0.3 + Math.random() * 0.75);
@@ -325,7 +325,7 @@ class GameScene extends Phaser.Scene {
       Input.dashPressed = false;
       if (this.dashCd <= 0) {
         const d = dir || b.face; b.vx += d.x * maxSpd * 1.4; b.vy += d.y * maxSpd * 1.4;
-        this.dashCd = 3; this.dashT = 0.4; Sfx.tone(260, 0.2, "sawtooth", 0.05, 2.2);
+        this.dashCd = 3; this.dashT = 0.4; Sfx.dash();
       }
     }
     if (dir) {

@@ -38,7 +38,7 @@ prototype/
    ├─ data/stages.js       방 1 크기, 가구, 문, 배치 구역
    ├─ utils/math.js        시드 랜덤, 부피·충돌 계산
    ├─ utils/placeholder.js 더미 텍스처 생성
-   ├─ systems/audio.js     합성 효과음
+   ├─ systems/audio.js     효과음 (파일 우선, 없으면 합성음)
    ├─ ui/overlay.js        토스트, 배너, 기록 저장
    ├─ input.js             키보드, 마우스 휠, 터치
    ├─ scenes/GameScene.js  유일한 씬: 메뉴 → 플레이 ⇄ 일시정지 → 엔딩 → 결과
@@ -48,8 +48,9 @@ prototype/
 ## 에셋 연결
 
 - 에셋은 저장소의 `public/assets/`를 그대로 읽습니다(`js/config.js`의 `ASSET_BASE`). 디자이너가 같은 파일명으로 덮어쓰고 **브라우저를 새로고침**하면 바로 반영됩니다. 캐시된 옛 그림이 보이지 않도록 주소에 `?v=` 값을 붙여 읽습니다.
-- 파일에서 읽는 것: 플레이어(`player/`), 물건(`items/room1/{id}.png`), 바닥(`rooms/floors/`), 가구(`rooms/furniture/`). 연결표는 `js/config.js`의 `ASSET_FILES`에 있습니다.
-- 아직 코드로 그리는 것: UI(버튼·별·조이스틱), 이펙트(`fx/`), 효과음. 이 부분은 파일을 바꿔도 화면에 반영되지 않습니다.
+- 파일에서 읽는 것: 플레이어(`player/`), 물건(`items/room1/{id}.png`), 바닥(`rooms/floors/`), 가구(`rooms/furniture/`), 효과음(`audio/sfx/{이름}.wav`). 이미지 연결표는 `js/config.js`의 `ASSET_FILES`, 효과음 목록은 `js/systems/audio.js`의 `SFX_FILES`에 있습니다.
+- 효과음은 첫 클릭(시작 버튼) 뒤에 읽기 시작하고, 읽기 전이거나 파일이 없으면 코드로 만든 합성음이 대신 납니다. 고무·도자기 물건은 전용 파일 없이 플라스틱·금속 소리의 음높이를 바꿔 씁니다.
+- 아직 코드로 그리는 것: UI(버튼·별·조이스틱), 이펙트(`fx/`). 이 부분은 파일을 바꿔도 화면에 반영되지 않습니다.
 - 파일이 없거나 못 읽으면 코드로 만든 더미 그림으로 대신 나옵니다. 어떤 파일을 못 읽었는지는 브라우저 개발자 도구 콘솔에 "에셋 없음"으로 표시됩니다.
 - 옷장처럼 그림은 가로로 길고 방 배치는 세로인 가구는 자동으로 90도 돌려서 놓습니다.
 
