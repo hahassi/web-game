@@ -1,0 +1,550 @@
+// js/scenes/GameScene.js — 유일한 씬: 상태 전환, 이동·흡수·성장·엔딩
+"use strict";
+/* =====================================================================
+   GameScene — 유일한 씬. 상태: MENU → PLAYING ⇄ PAUSED → RESULT
+   ===================================================================== */
+const Game = { state: "MENU", scene: null, togglePause() {} };
+
+class GameScene extends Phaser.Scene {
+  constructor() { super("Game"); }
+
+  // 디자이너 에셋: 있으면 쓰고, 없으면(로드 실패) 더미 텍스처로 대신함
+  preload() {
+    this.load.on("loaderror", () => {});
+    this.load.image("player_body", ASSET_BASE + "player/dustball_body.png");
+    this.load.image("player_eyes", ASSET_BASE + "player/dustball_eyes.png");
+  }
+
+  create() {
+    Game.scene = this;
+    this.hasPlayerArt = this.textures.exists("player_body") && this.textures.exists("player_eyes");
+    makeTextures(this);
+    refreshMenu();
+    this.cameras.main.setBackgroundColor("#2a211c");
+    this.gfxDebug = this.add.graphics().setDepth(100);
+    this.buildRoom();
+    this.resetStage();
+    this.state = "MENU"; Game.state = "MENU";
+    this.cameras.main.setZoom(this.scale.width / (ROOM1.w * S * 1.15));
+    this.cameras.main.centerOn(ROOM1.w * S / 2, ROOM1.h * S / 2);
+    this.scale.on("resize", () => {});
+  }
+
+  /* ---------- 방 (바닥, 가구) : 한 번만 생성 ---------- */
+  buildRoom() {
+    const R = ROOM1;
+    // 벽
+    const wall = this.add.graphics().setDepth(0);
+    wall.fillStyle(0x4a3a30, 1); wall.fillRect(-30 * S, -30 * S, (R.w + 60) * S, (R.h + 60) * S);
+    wall.fillStyle(0x3a2d25, 1); wall.fillRect(-6 * S, -6 * S, (R.w + 12) * S, (R.h + 12) * S);
+    this.add.tileSprite(0, 0, R.w * S, R.h * S, "floor_wood").setOrigin(0).setDepth(0);
+    for (const f of R.floors) this.add.tileSprite(f.x * S, f.y * S, f.w * S, f.h * S, f.tex).setOrigin(0).setDepth(0);
+    // 문: 벽에 난 틈 + 문짝(경첩은 위쪽). 닫힘 = 벽을 따라 90도
+    this.add.rectangle(R.w * S, R.door.y * S, 40 * S, R.door.h * S, 0x6b5442).setOrigin(0).setDepth(0);
+    this.add.rectangle(R.w * S, R.door.y * S, 6 * S, R.door.h * S, 0xb79a76).setOrigin(0).setDepth(0);
+    this.door = this.add.rectangle(R.w * S, R.door.y * S, R.door.h * S, 4 * S, 0x9a6a44).setOrigin(0, 0.5).setStrokeStyle(0.8 * S, 0x4a3324).setAngle(90).setDepth(3);
+    this.furniture = [];
+    for (const f of R.furniture) {
+      const o = Object.assign({}, f);
+      if (f.kind === "cover") {
+        // 밑 어두운 구역 + 다리 + 덮개(위층)
+        this.add.rectangle(f.x * S, f.y * S, f.w * S, f.h * S, 0x120a06, f.id === "bed" ? 0.45 : 0.22).setOrigin(0).setDepth(1);
+        const inset = f.legR + 2;
+        o.legs = [[f.x + inset, f.y + inset], [f.x + f.w - inset, f.y + inset], [f.x + inset, f.y + f.h - inset], [f.x + f.w - inset, f.y + f.h - inset]];
+        for (const [lx, ly] of o.legs) this.add.circle(lx * S, ly * S, f.legR * S, 0x3b2a1e).setDepth(3);
+        o.sprite = this.add.image(f.x * S, f.y * S, "furn_" + f.id).setOrigin(0).setDisplaySize(f.w * S, f.h * S).setDepth(40);
+        o.shadow = this.add.rectangle((f.x + 3) * S, (f.y + 4) * S, f.w * S, f.h * S, 0x000000, 0.18).setOrigin(0).setDepth(39);
+      } else if (f.kind === "solid") {
+        this.add.rectangle((f.x + 3) * S, (f.y + 4) * S, f.w * S, f.h * S, 0x000000, 0.22).setOrigin(0).setDepth(3);
+        o.sprite = this.add.image(f.x * S, f.y * S, "furn_" + (f.id === "mini_fridge" ? "fridge" : f.id)).setOrigin(0).setDisplaySize(f.w * S, f.h * S).setDepth(3);
+      } else {
+        this.add.circle((f.x + 3) * S, (f.y + 4) * S, f.r * S, 0x000000, 0.22).setDepth(3);
+        o.sprite = this.add.image(f.x * S, f.y * S, "furn_chair").setDisplaySize(f.r * 2 * S, f.r * 2 * S).setDepth(3);
+      }
+      this.furniture.push(o);
+    }
+  }
+
+  /* ---------- 판 초기화 (다시하기) ---------- */
+  resetStage() {
+    this.tweens.killAll();
+    if (this.ending) { this.ending.scatter.forEach(s => s.destroy()); this.ending = null; }
+    this.finalD = 0;
+    if (this.door) this.door.setAngle(90);
+    if (this.items) for (const it of this.items) it.spr.destroy();
+    if (this.attached) for (const a of this.attached) a.spr.destroy();
+    if (this.ball) { this.ball.body.destroy(); this.ball.shadow.destroy(); this.ball.eyes.forEach(e => e.destroy()); }
+    const R = ROOM1;
+    this.items = []; this.attached = [];
+    this.time0 = 0;
+    this.timeLeft = CFG.timeLimit;
+    this.stats = { count: 0, rares: new Set(), seen: new Set(), maxD: R.startD };
+    this.combo = 0; this.lastAttach = -9; this.knockCd = 0; this.dashCd = 0; this.dashT = 0;
+    this.goalReached = false; this.hurried = false;
+
+    // 먼지뭉치
+    this.ball = {
+      x: R.start[0], y: R.start[1], vx: 0, vy: 0, V: ballVol(R.startD), D: R.startD,
+      face: { x: 0, y: -1 }, spin: 0, blinkT: 2,
+      shadow: this.add.image(0, 0, "shadow").setDepth(4),
+      body: this.hasPlayerArt ? this.add.image(0, 0, "player_body").setOrigin(0.5, 0.475).setDepth(5) : this.add.image(0, 0, "dustball_body").setDepth(5),
+      eyes: this.hasPlayerArt ? [this.add.image(0, 0, "player_eyes").setDepth(8)]
+        : [this.add.image(0, 0, "eye_white").setDepth(8), this.add.image(0, 0, "eye_white").setDepth(8), this.add.image(0, 0, "eye_pupil").setDepth(9), this.add.image(0, 0, "eye_pupil").setDepth(9)],
+    };
+    this.stageIdx = stageIndex(R.startD);
+
+    // 잡동사니 배치 (시드 고정)
+    const rnd = mulberry32(20261202);
+    const solids = this.furniture.filter(f => f.kind !== "cover");
+    const inSolid = (x, y, pad) => solids.some(f => f.kind === "solidCircle" ? Math.hypot(x - f.x, y - f.y) < f.r + pad : (x > f.x - pad && x < f.x + f.w + pad && y > f.y - pad && y < f.y + f.h + pad));
+    const legsHit = (x, y, pad) => this.furniture.some(f => f.legs && f.legs.some(([lx, ly]) => Math.hypot(x - lx, y - ly) < f.legR + pad));
+    const bigs = [];
+    const underBig = (x, y, L) => this.items.some(o => o.L > L * 1.5 && itemRectDist(o, x, y).d < L / 2 + 1);
+    for (const def of [...ITEMS].sort((a, c) => itemL(c) - itemL(a))) { // 큰 것부터 배치
+      for (let n = 0; n < def.count; n++) {
+        let x, y, tries = 0, L = itemL(def), pad = L / 2 + 1;
+        do {
+          if (def.spot) { x = def.spot[0] + (rnd() - 0.5) * 4; y = def.spot[1] + (rnd() - 0.5) * 4; }
+          else {
+            const zname = def.zones[Math.floor(rnd() * def.zones.length)];
+            const zs = R.zones[zname], z = zs[Math.floor(rnd() * zs.length)];
+            x = z[0] + rnd() * z[2]; y = z[1] + rnd() * z[3];
+          }
+          x = clamp(x, pad, R.w - pad); y = clamp(y, pad, R.h - pad);
+          tries++;
+        } while (tries < 60 && (inSolid(x, y, pad) || legsHit(x, y, pad) || (L > 6 && bigs.some(b => Math.hypot(b.x - x, b.y - y) < (b.L + L) * 0.55)) || underBig(x, y, L) || Math.hypot(x - R.start[0], y - R.start[1]) < 4 + L));
+        this.spawnItem(def, x, y, rnd() * Math.PI * 2);
+        if (L > 6) bigs.push({ x, y, L });
+      }
+    }
+    this.refreshTints();
+    this.syncBall(0);
+    this.updateHud(true);
+  }
+
+  spawnItem(def, x, y, rot) {
+    const spr = this.add.image(x * S, y * S, "item_" + def.id).setDisplaySize(def.w * S, def.h * S).setRotation(rot).setDepth(2);
+    const it = { def, x, y, rot, L: itemL(def), cr: (def.w + def.h) / 4, spr, pickAt: 0 };
+    this.items.push(it);
+    return it;
+  }
+
+  refreshTints() {
+    const lim = this.ball.D * CFG.absorbRatio;
+    for (const it of this.items) {
+      const ok = it.L <= lim;
+      if (ok !== it.ok) { it.ok = ok; if (ok) { it.spr.clearTint(); it.spr.setAlpha(1); } else { it.spr.setTint(0x9d958c); it.spr.setAlpha(0.88); } }
+    }
+  }
+
+  /* ---------- 상태 전환 ---------- */
+  startGame() {
+    Sfx.init(); if (Sfx.ctx && Sfx.ctx.state === "suspended") Sfx.ctx.resume();
+    this.resetStage();
+    Input.zoomMul = 1;
+    hideEscape();
+    this.state = "PLAYING"; Game.state = "PLAYING";
+    UI.show("menu", false); UI.show("result", false); UI.show("pause", false); UI.show("hud", true); UI.show("dash", true);
+    $("barStart").textContent = `${ROOM1.startD} cm`; $("barGoal").textContent = `목표 ${ROOM1.goal} cm`;
+    this.cameras.main.setZoom(this.targetZoom());
+    UI.banner("굴려라!", "작은 것부터 붙여 보세요");
+  }
+  setPaused(on) {
+    if (on && this.state === "PLAYING") { this.state = "PAUSED"; UI.show("pause", true); $("btnResume").focus(); }
+    else if (!on && this.state === "PAUSED") { this.state = "PLAYING"; UI.show("pause", false); }
+    Game.state = this.state;
+  }
+  toMenu() {
+    this.state = "MENU"; Game.state = "MENU";
+    hideEscape();
+    UI.show("pause", false); UI.show("result", false); UI.show("hud", false); UI.show("dash", false); UI.show("menu", true);
+    refreshMenu();
+  }
+  finish(clear) {
+    this.state = "RESULT"; Game.state = "RESULT";
+    UI.show("dash", false); $("stick").hidden = true;
+    const D = this.finalD || this.ball.D, goal = ROOM1.goal, rares = this.stats.rares.size, remain = clear ? Math.max(0, Math.floor(this.timeLeft)) : 0;
+    const parts = [
+      ["최종 지름", `${D.toFixed(1)} cm × 10`, Math.round(D * 10)],
+      ["붙인 물건", `${this.stats.count}개`, this.stats.count],
+      ["남은 시간", `${remain}초 × 5`, remain * 5],
+      ["숨은 보물", `${rares}개 × 200`, rares * 200],
+    ];
+    const score = parts.reduce((s, p) => s + p[2], 0);
+    const stars = [clear, D >= goal * 1.5, rares >= 3];
+    $("resTitle").textContent = clear ? "탈출 성공!" : "시간 종료";
+    $("resSub").textContent = clear ? `${D.toFixed(1)} cm까지 커져서 방을 펑 터뜨리고 문 밖으로 탈출했어요.` : `${(goal - D).toFixed(1)} cm 모자랐어요. 다음엔 큰 물건부터 노려 보세요.`;
+    $("resStars").innerHTML = stars.map(s => `<span class="${s ? "on" : ""}">★</span>`).join("");
+    $("resScore").innerHTML = parts.map(p => `<span>${p[0]} <span class="note">${p[1]}</span></span><b>${p[2].toLocaleString()}</b>`).join("") + `<span class="total">점수</span><b class="total">${score.toLocaleString()}</b>`;
+    const save = Save.load(); const r1 = save.room1 || { best: 0, stars: [false, false, false], codex: [] };
+    r1.best = Math.max(r1.best, score); r1.stars = r1.stars.map((s, i) => s || stars[i]);
+    r1.codex = Array.from(new Set([...(r1.codex || []), ...this.stats.seen])); save.room1 = r1; Save.save(save);
+    clear ? Sfx.win() : Sfx.lose();
+    setTimeout(() => { if (this.state !== "RESULT") return; UI.show("result", true); $("btnAgain").focus(); }, 300);
+  }
+
+  /* ---------- 엔딩: 방을 꽉 채울 만큼 부풀기 → 펑! → 작은 먼지가 문 밖으로 탈출 ---------- */
+  startEnding() {
+    if (this.state === "ENDING") return;
+    this.state = "ENDING"; Game.state = "ENDING";
+    UI.show("dash", false); $("stick").hidden = true; Input.touchDir = null;
+    const b = this.ball;
+    this.finalD = b.D;
+    this.ending = { t: 0, z0: this.cameras.main.zoom, D0: b.D, x0: b.x, y0: b.y, Dmax: Math.min(ROOM1.w, ROOM1.h) * 0.95, popped: false, escaping: false, done: false, scatter: [] };
+    b.vx = b.vy = 0;
+    UI.banner("목표 달성!", "어? 먼지뭉치가 계속 부풀어요…");
+    Sfx.win();
+  }
+  stepEnding(dt) {
+    const e = this.ending, b = this.ball, CX = ROOM1.w / 2, CY = ROOM1.h / 2;
+    e.t += dt;
+    const GROW = 2.2, POP = 2.5, ESC = 3.4;
+    if (e.t < GROW) { // 1) 방 크기만큼 부풀기
+      const k = e.t / GROW, ease = k * k * k;
+      b.D = e.D0 + (e.Dmax - e.D0) * ease;
+      b.x = e.x0 + (CX - e.x0) * Math.min(1, k * 1.6); b.y = e.y0 + (CY - e.y0) * Math.min(1, k * 1.6);
+      this.roll(1, 0, dt * 1.5);
+      if (Math.floor(e.t * 6) !== e.lastTick) { e.lastTick = Math.floor(e.t * 6); this.cameras.main.shake(120, 0.002 + 0.01 * ease); Sfx.tone(180 + 400 * ease, 0.1, "sine", 0.06, 1.3); }
+    } else if (!e.popped && e.t >= POP) { // 2) 펑!
+      e.popped = true; this.pop();
+    }
+    if (e.popped && !e.escaping && e.t >= ESC) { // 3) 작은 먼지 등장 → 문으로
+      e.escaping = true;
+      b.D = 16; b.x = CX; b.y = CY; b.face = { x: 1, y: 0 };
+      [b.body, b.shadow, ...b.eyes].forEach(o => o.setVisible(true));
+      this.tweens.add({ targets: this.door, angle: 5, duration: 450, ease: "Back.easeOut" });
+      UI.banner("탈출!", "다음 방으로");
+    }
+    if (e.escaping && !e.done) {
+      const tx = ROOM1.w + 40, ty = ROOM1.door.y + ROOM1.door.h / 2;
+      const dx = tx - b.x, dy = ty - b.y, l = Math.hypot(dx, dy), sp = 150 * dt;
+      if (l > sp) { b.x += dx / l * sp; b.y += dy / l * sp; b.face = { x: dx / l, y: dy / l }; }
+      if (b.x > ROOM1.w + 30 || l <= sp) {
+        e.done = true;
+        // 문 밖 = 흰 화면 위의 먼지뭉치
+        drawBunny($("escapeBall"), false);
+        const esc = $("escape"); esc.hidden = false; void esc.offsetWidth; esc.classList.add("on");
+        UI.show("hud", false);
+        setTimeout(() => { if (this.state === "ENDING") { $("escape").classList.add("top"); $("result").classList.add("after-escape"); this.finish(true); } }, 2200);
+      }
+    }
+  }
+  pop() {
+    const b = this.ball, R = b.D / 2, cam = this.cameras.main;
+    [b.body, b.shadow, ...b.eyes].forEach(o => o.setVisible(false));
+    cam.flash(260, 255, 248, 236); cam.shake(600, 0.02);
+    UI.banner("펑!");
+    Sfx.noise(0.6, 0.35, 900); Sfx.tone(70, 0.6, "sine", 0.35, 0.4);
+    // 붙어 있던 물건들이 방 안으로 흩어짐
+    for (const a of this.attached) {
+      const ang = Math.random() * Math.PI * 2, r = R * (0.3 + Math.random() * 0.75);
+      const tx = clamp(b.x + Math.cos(ang) * r, 5, ROOM1.w - 5), ty = clamp(b.y + Math.sin(ang) * r, 5, ROOM1.h - 5);
+      a.spr.setVisible(true).setAlpha(1).setDepth(2).setDisplaySize(a.def.w * S, a.def.h * S);
+      this.tweens.add({ targets: a.spr, x: tx * S, y: ty * S, rotation: Math.random() * 12, duration: 700 + Math.random() * 500, ease: "Cubic.easeOut" });
+      this.ending.scatter.push(a.spr);
+    }
+    this.attached = [];
+    // 먼지 구름
+    for (let i = 0; i < 90; i++) {
+      const ang = Math.random() * Math.PI * 2, sz = (8 + Math.random() * 30) * S, r = R * (0.2 + Math.random() * 0.9);
+      const p = this.add.image(b.x * S, b.y * S, "dustball_body").setDisplaySize(sz, sz).setDepth(30).setAlpha(0.95);
+      this.tweens.add({ targets: p, x: (b.x + Math.cos(ang) * r) * S, y: (b.y + Math.sin(ang) * r) * S, alpha: 0, scaleX: p.scaleX * 2.2, scaleY: p.scaleY * 2.2, duration: 900 + Math.random() * 700, ease: "Quad.easeOut", onComplete: () => p.destroy() });
+    }
+  }
+
+  targetZoom() {
+    // 마우스 휠 배율(zoomMul): 1 = 기본, 최대는 방 전체가 화면에 들어오는 배율
+    const base = this.ball.D * CFG.viewMul;
+    Input.zoomMul = clamp(Input.zoomMul, 0.6, this.roomFitMul());
+    let viewCm = base * Input.zoomMul * (Input.peek() && this.state === "PLAYING" ? 2.2 : 1);
+    viewCm = Math.min(viewCm, base * Math.max(this.roomFitMul(), 2.2));
+    return this.scale.width / (viewCm * S);
+  }
+  roomFitMul() {
+    const aspect = this.scale.width / this.scale.height;
+    const roomCm = Math.max(ROOM1.w * 1.08, ROOM1.h * 1.25 * aspect); // 화면 폭 기준으로 방 전체가 보이는 폭(cm)
+    return Math.max(1, roomCm / (this.ball.D * CFG.viewMul));
+  }
+
+  /* ---------- 매 프레임 ---------- */
+  update(time, deltaMs) {
+    const dt = Math.min(0.05, deltaMs / 1000);
+    const cam = this.cameras.main;
+    if (this.state === "PLAYING") this.step(dt);
+    if (this.state === "ENDING") {
+      this.stepEnding(dt);
+      // 엔딩 진행도에 맞춰 방 전체가 보이게 줌아웃 (1.2초 동안)
+      const e = this.ending, fz = Math.min(this.scale.width / (ROOM1.w * 1.15 * S), this.scale.height / (ROOM1.h * 1.3 * S));
+      const k = clamp(e.t / 1.2, 0, 1), sm = k * k * (3 - 2 * k);
+      cam.setZoom(e.z0 + (fz - e.z0) * sm);
+      cam.centerOn((e.x0 + (ROOM1.w / 2 - e.x0) * sm) * S, (e.y0 + (ROOM1.h / 2 - e.y0) * sm) * S);
+    } else if (this.state !== "MENU") {
+      const tz = this.targetZoom();
+      cam.setZoom(cam.zoom + (tz - cam.zoom) * Math.min(1, dt * 3.2));
+      // 휠로 많이 줌아웃할수록 카메라 중심을 방 가운데로 옮겨 방 전체가 보이게 함
+      const fit = this.roomFitMul(), k = fit > 1 ? clamp((Input.zoomMul - 1) / (fit - 1), 0, 1) : 0;
+      cam.centerOn((this.ball.x + (ROOM1.w / 2 - this.ball.x) * k) * S, (this.ball.y + (ROOM1.h / 2 - this.ball.y) * k) * S);
+    } else {
+      const tz = Math.min(this.scale.width / (ROOM1.w * S * 1.1), this.scale.height / (ROOM1.h * S * 1.25));
+      cam.setZoom(tz); cam.centerOn(ROOM1.w * S / 2, ROOM1.h * S / 2 + 10 * S);
+    }
+    this.syncBall(dt);
+    this.updateCovers();
+    this.cullTiny();
+    if (debugDraw) this.drawDebug(); else this.gfxDebug.clear();
+  }
+
+  step(dt) {
+    const b = this.ball, R = b.D / 2;
+    // 타이머
+    this.timeLeft -= dt;
+    if (!this.hurried && this.timeLeft <= 30) { this.hurried = true; UI.banner("30초 남음!", "서둘러요"); }
+    if (this.hurried && Math.ceil(this.timeLeft) !== this._lastTick && this.timeLeft <= 10) { this._lastTick = Math.ceil(this.timeLeft); Sfx.tick(); }
+    if (this.timeLeft <= 0) { this.timeLeft = 0; this.updateHud(); if (b.D >= ROOM1.goal) this.startEnding(); else this.finish(false); return; }
+
+    // 이동(관성): 몸집이 클수록 최고 속도↑, 가속·방향 전환↓
+    const maxSpd = CFG.speed * (8 * Math.pow(b.D, 0.8) + 6);
+    const tAcc = 0.22 + b.D * 0.012;
+    const acc = CFG.accel * maxSpd / tAcc;
+    const dir = Input.dir();
+    this.dashCd = Math.max(0, this.dashCd - dt); this.dashT = Math.max(0, this.dashT - dt);
+    if (Input.dashPressed) {
+      Input.dashPressed = false;
+      if (this.dashCd <= 0) {
+        const d = dir || b.face; b.vx += d.x * maxSpd * 1.4; b.vy += d.y * maxSpd * 1.4;
+        this.dashCd = 3; this.dashT = 0.4; Sfx.tone(260, 0.2, "sawtooth", 0.05, 2.2);
+      }
+    }
+    if (dir) {
+      b.vx += dir.x * acc * dt; b.vy += dir.y * acc * dt;
+      // 접지력: 입력과 수직인 속도 성분을 줄여서 빙빙 도는 걸 막음 (클수록 둔하게)
+      const along = b.vx * dir.x + b.vy * dir.y, px = b.vx - dir.x * along, py = b.vy - dir.y * along;
+      const grip = Math.exp(-dt * 5 * CFG.accel / (1 + b.D * 0.03));
+      b.vx = dir.x * along + px * grip; b.vy = dir.y * along + py * grip;
+    }
+    const fr = (dir ? 0.6 : 2.4) * CFG.friction / (1 + b.D * 0.015);
+    const damp = Math.exp(-fr * dt); b.vx *= damp; b.vy *= damp;
+    const cap = maxSpd * (this.dashT > 0 ? 2.1 : 1), sp = Math.hypot(b.vx, b.vy);
+    if (sp > cap) { const k = cap / sp; b.vx = b.vx * k + (b.vx - b.vx * k) * Math.exp(-dt * 6) * 0; b.vy *= k; }
+    const ox = b.x, oy = b.y;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+
+    // 충돌
+    let hardest = 0;
+    const hit = (nx, ny, pen) => {
+      b.x += nx * pen; b.y += ny * pen;
+      const vn = b.vx * nx + b.vy * ny;
+      if (vn < 0) { b.vx -= 1.25 * vn * nx; b.vy -= 1.25 * vn * ny; hardest = Math.max(hardest, -vn); }
+    };
+    // 벽
+    if (b.x - R < 0) hit(1, 0, R - b.x); if (b.x + R > ROOM1.w) hit(-1, 0, b.x + R - ROOM1.w);
+    if (b.y - R < 0) hit(0, 1, R - b.y); if (b.y + R > ROOM1.h) hit(0, -1, b.y + R - ROOM1.h);
+    // 가구
+    const circ = (cx, cy, cr) => { const dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy); if (d < R + cr && d > 1e-6) hit(dx / d, dy / d, R + cr - d); };
+    const rect = (x, y, w, h) => {
+      const qx = clamp(b.x, x, x + w), qy = clamp(b.y, y, y + h), dx = b.x - qx, dy = b.y - qy, d = Math.hypot(dx, dy);
+      if (d > 1e-6) { if (d < R) hit(dx / d, dy / d, R - d); }
+      else { // 중심이 사각형 안: 가장 가까운 변으로 밀어냄
+        const opts = [[b.x - x, -1, 0], [x + w - b.x, 1, 0], [b.y - y, 0, -1], [y + h - b.y, 0, 1]].sort((a, c) => a[0] - c[0])[0];
+        hit(opts[1], opts[2], opts[0] + R);
+      }
+    };
+    for (const f of this.furniture) {
+      if (f.kind === "solid") rect(f.x, f.y, f.w, f.h);
+      else if (f.kind === "solidCircle") circ(f.x, f.y, f.r);
+      else {
+        if (b.D > f.clearance) rect(f.x, f.y, f.w, f.h);
+        else for (const [lx, ly] of f.legs) circ(lx, ly, f.legR);
+      }
+    }
+    // 잡동사니: 흡수 또는 튕김
+    const lim = b.D * CFG.absorbRatio, now = this.time.now;
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const it = this.items[i];
+      const reach = R * 1.15 + it.L / 2;
+      if (Math.abs(b.x - it.x) > reach || Math.abs(b.y - it.y) > reach) continue;
+      const q = itemRectDist(it, b.x, b.y); // 실제 모양(회전된 사각형)까지의 거리
+      if (it.L <= lim) {
+        if (q.d < R * 1.1 && now >= it.pickAt) { this.items.splice(i, 1); this.absorb(it); }
+      } else if (q.d < R) {
+        if (it.L <= b.D * CFG.pushRatio) { // 아직 못 붙이지만 밀 수는 있는 크기: 물건이 밀려남
+          const pen = R - q.d;
+          it.x = clamp(it.x - q.nx * pen * 0.85, it.L / 2, ROOM1.w - it.L / 2); it.y = clamp(it.y - q.ny * pen * 0.85, it.L / 2, ROOM1.h - it.L / 2);
+          it.spr.setPosition(it.x * S, it.y * S);
+          b.x += q.nx * pen * 0.15; b.y += q.ny * pen * 0.15;
+          const vn = b.vx * q.nx + b.vy * q.ny; if (vn < 0) { b.vx -= vn * q.nx * 0.35; b.vy -= vn * q.ny * 0.35; }
+        } else hit(q.nx, q.ny, R - q.d);
+      }
+    }
+    // 세게 부딪히면 물건이 떨어짐
+    this.knockCd = Math.max(0, this.knockCd - dt);
+    if (hardest > maxSpd * 0.25) Sfx.bump(clamp(hardest / maxSpd, 0.3, 1.2));
+    if (hardest > maxSpd * CFG.knock && this.knockCd <= 0 && this.attached.length) {
+      this.knockOff(1 + Math.floor(Math.random() * 3)); this.knockCd = 0.8;
+      this.cameras.main.shake(140, 0.004);
+    }
+    // 굴림 회전량
+    const mdx = b.x - ox, mdy = b.y - oy, md = Math.hypot(mdx, mdy);
+    if (md > 1e-5) this.roll(mdx / md, mdy / md, md / (b.D / 2));
+    if (sp > maxSpd * 0.05) { const fx = b.vx / sp, fy = b.vy / sp; b.face.x += (fx - b.face.x) * Math.min(1, dt * 8); b.face.y += (fy - b.face.y) * Math.min(1, dt * 8); const fl = Math.hypot(b.face.x, b.face.y) || 1; b.face.x /= fl; b.face.y /= fl; }
+    this.updateHud();
+  }
+
+  /* ---------- AbsorbSystem / GrowthSystem ---------- */
+  absorb(it) {
+    const b = this.ball, R = b.D / 2;
+    // 붙는 위치: 닿은 방향의 구 표면
+    let dx = it.x - b.x, dy = it.y - b.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const z = 0.25 + Math.random() * 0.35, k = Math.sqrt(1 - z * z);
+    const a = { def: it.def, spr: it.spr, p: [dx * k, dy * k, z], rot: it.rot - Math.atan2(dy, dx), base: Math.atan2(dy, dx) };
+    it.spr.setDepth(6).clearTint().setAlpha(1);
+    this.attached.push(a);
+    if (this.attached.length > 220) { // 오래된 것부터 안쪽으로 묻힘(렌더링 제거)
+      this.attached.sort((p, q) => itemL(q.def) - itemL(p.def));
+      for (const old of this.attached.splice(180)) old.spr.destroy();
+    }
+    b.V += CFG.growth * itemVol(it.def);
+    this.setDiameter(volToD(b.V));
+    this.stats.count++;
+    const now = this.time.now / 1000;
+    this.combo = now - this.lastAttach < 0.7 ? this.combo + 1 : 0; this.lastAttach = now;
+    Sfx.attach(it.def.mat, this.combo);
+    const first = !this.stats.seen.has(it.def.id); this.stats.seen.add(it.def.id);
+    if (it.def.rare) { this.stats.rares.add(it.def.id); UI.toast(`<b>숨은 보물 발견! ${it.def.name}</b> — ${it.def.desc}`, true); Sfx.grow(); }
+    else if (first) UI.toast(`<b>${it.def.name}</b> — ${it.def.desc}`);
+    // 붙는 순간 살짝 튀는 연출
+    const s0 = it.spr.scaleX, s1 = it.spr.scaleY;
+    this.tweens.add({ targets: it.spr, scaleX: s0 * 1.4, scaleY: s1 * 1.4, duration: 80, yoyo: true });
+  }
+
+  knockOff(n) {
+    const b = this.ball, R = b.D / 2;
+    const front = this.attached.filter(a => rollMode === "spin" || a.p[2] > -0.2);
+    const pool = front.length ? front : this.attached;
+    for (let i = 0; i < n && pool.length; i++) {
+      const a = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+      this.attached.splice(this.attached.indexOf(a), 1);
+      b.V = Math.max(ballVol(ROOM1.startD), b.V - CFG.growth * itemVol(a.def));
+      const ang = Math.random() * Math.PI * 2, dist = R * 1.4 + itemL(a.def) + 3;
+      const tx = clamp(b.x + Math.cos(ang) * dist, 2, ROOM1.w - 2), ty = clamp(b.y + Math.sin(ang) * dist, 2, ROOM1.h - 2);
+      const it = { def: a.def, x: tx, y: ty, rot: Math.random() * 6.28, L: itemL(a.def), cr: (a.def.w + a.def.h) / 4, spr: a.spr, pickAt: this.time.now + 900 };
+      a.spr.setDepth(2).setAlpha(1);
+      this.tweens.add({ targets: a.spr, x: tx * S, y: ty * S, rotation: it.rot, duration: 380, ease: "Quad.easeOut" });
+      if (a.def.rare) this.stats.rares.delete(a.def.id);
+      this.items.push(it);
+    }
+    this.setDiameter(volToD(b.V));
+    UI.toast("쿵! 붙어 있던 물건이 떨어졌어요");
+  }
+
+  setDiameter(D) {
+    const b = this.ball; b.D = D; this.stats.maxD = Math.max(this.stats.maxD, D);
+    const si = stageIndex(D);
+    if (si > this.stageIdx) {
+      this.stageIdx = si; const st = SIZE_STAGES[si];
+      UI.banner("쑥!", `${si + 1}단계 · ${st.name}`); Sfx.grow();
+      this.cameras.main.shake(260, 0.006);
+      this.cameras.main.setZoom(this.cameras.main.zoom * 1.12); // 줌아웃 전에 살짝 당겼다가 놓기
+    } else if (si < this.stageIdx) this.stageIdx = si;
+    this.refreshTints();
+    if (!this.goalReached && D >= ROOM1.goal) {
+      this.goalReached = true;
+      if (!continueAfterGoal) { this.updateHud(); this.startEnding(); }
+      else { UI.banner("목표 달성!", "60 cm까지 가면 별 하나 더"); Sfx.win(); }
+    }
+  }
+
+  /* ---------- 굴러가는 표현 ---------- */
+  roll(ux, uy, angle) {
+    this.ball.spin += angle * (ux >= 0 ? 1 : -1);
+    // 구 표면 모드: 이동 방향 u 로 굴러감 → 회전축 a = (-uy, ux, 0)
+    const ax = -uy, ay = ux, c = Math.cos(angle), s = Math.sin(angle);
+    for (const a of this.attached) {
+      const [x, y, z] = a.p;
+      const dot = ax * x + ay * y;
+      // Rodrigues: v' = v c + (a×v) s + a (a·v)(1-c)
+      const cx = ay * z, cy = -ax * z, cz = ax * y - ay * x;
+      a.p = [x * c + cx * s + ax * dot * (1 - c), y * c + cy * s + ay * dot * (1 - c), z * c + cz * s];
+    }
+  }
+
+  syncBall(dt) {
+    const b = this.ball, Rpx = b.D / 2 * S, t = this.time.now / 1000;
+    const bx = b.x * S, by = b.y * S;
+    b.shadow.setPosition(bx + Rpx * 0.18, by + Rpx * 0.28).setDisplaySize(Rpx * 2.5, Rpx * 2.2);
+    const wob = 1 + Math.sin(t * 9) * 0.015;
+    if (this.hasPlayerArt) { // 디자이너 몸통: 원 지름 ≈ 이미지 폭, 아래에 발이 있음
+      const w = Rpx * 2.04;
+      b.body.setPosition(bx, by).setDisplaySize(w * wob, w * 254 / 243 / wob);
+    } else b.body.setPosition(bx, by).setDisplaySize(Rpx * 2.25 * wob, Rpx * 2.25 / wob);
+    b.body.setRotation(rollMode === "spin" ? b.spin : Math.sin(t * 0.7) * 0.05);
+    for (const a of this.attached) {
+      const w = a.def.w * S, h = a.def.h * S;
+      if (rollMode === "spin") {
+        const ang = Math.atan2(a.p[1], a.p[0]) + b.spin, r = Math.hypot(a.p[0], a.p[1]) * Rpx * 0.9;
+        a.spr.setPosition(bx + Math.cos(ang) * r, by + Math.sin(ang) * r).setRotation(a.rot + ang).setDisplaySize(w, h).setAlpha(1).setVisible(true).setDepth(6);
+      } else {
+        const [x, y, z] = a.p;
+        if (z < -0.15) { a.spr.setVisible(false); continue; }
+        const ang = Math.atan2(y, x), k = 0.72 + 0.28 * clamp(z, 0, 1);
+        a.spr.setPosition(bx + x * Rpx * 0.93, by + y * Rpx * 0.93).setRotation(a.rot + ang).setDisplaySize(w * k, h * k)
+          .setAlpha(clamp(0.45 + z, 0.45, 1)).setDepth(6 + z).setVisible(true);
+      }
+    }
+    // 눈: 바라보는 방향으로
+    const fx = b.face.x, fy = b.face.y, px = -fy, py = fx;
+    const er = Rpx * 0.2, off = Rpx * 0.3, side = Rpx * 0.26;
+    b.blinkT -= dt; const blink = b.blinkT < 0.12 ? 0.15 : 1; if (b.blinkT < 0) b.blinkT = 2.5 + Math.random() * 3;
+    if (this.hasPlayerArt) { // 두 눈이 한 장: 가는 방향으로 살짝 치우치게
+      const ew = Rpx * 1.0;
+      b.eyes[0].setPosition(bx + fx * Rpx * 0.22, by - Rpx * 0.12 + fy * Rpx * 0.18).setDisplaySize(ew, ew * 59 / 114 * blink);
+      return;
+    }
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1, ex = bx + fx * off + px * side * sx, ey = by + fy * off + py * side * sx;
+      b.eyes[i].setPosition(ex, ey).setDisplaySize(er * 2, er * 2.1 * blink);
+      b.eyes[i + 2].setPosition(ex + fx * er * 0.35, ey + fy * er * 0.35).setDisplaySize(er * 1.05, er * 1.05 * blink);
+    }
+  }
+
+  updateCovers() {
+    const b = this.ball;
+    for (const f of this.furniture) {
+      if (f.kind !== "cover") continue;
+      const under = this.state !== "MENU" && b.x > f.x - b.D / 2 && b.x < f.x + f.w + b.D / 2 && b.y > f.y - b.D / 2 && b.y < f.y + f.h + b.D / 2 && b.D <= f.clearance;
+      const ta = under ? 0.28 : 1; f.sprite.setAlpha(f.sprite.alpha + (ta - f.sprite.alpha) * 0.15); f.shadow.setAlpha(f.sprite.alpha * 0.18);
+    }
+  }
+
+  // 화면에서 너무 작아진 물건은 렌더링 끔
+  cullTiny() {
+    const z = this.cameras.main.zoom;
+    for (const it of this.items) it.spr.setVisible(it.L * S * z > 1.2);
+    if (rollMode === "sphere") for (const a of this.attached) if (itemL(a.def) * S * z < 1.2) a.spr.setVisible(false);
+  }
+
+  drawDebug() {
+    const g = this.gfxDebug; g.clear(); const b = this.ball, lim = b.D * CFG.absorbRatio;
+    g.lineStyle(2 / this.cameras.main.zoom, 0x00ff88, 1); g.strokeCircle(b.x * S, b.y * S, b.D / 2 * S);
+    for (const it of this.items) {
+      g.lineStyle(1.5 / this.cameras.main.zoom, it.L <= lim ? 0x66ccff : 0xff6655, 0.9);
+      const c = Math.cos(it.rot), s = Math.sin(it.rot), hw = it.def.w / 2, hh = it.def.h / 2;
+      g.strokePoints([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([lx, ly]) => ({ x: (it.x + lx * c - ly * s) * S, y: (it.y + lx * s + ly * c) * S })), true);
+    }
+    for (const f of this.furniture) { g.lineStyle(2 / this.cameras.main.zoom, 0xffcc00, 0.9); if (f.kind === "solidCircle") g.strokeCircle(f.x * S, f.y * S, f.r * S); else g.strokeRect(f.x * S, f.y * S, f.w * S, f.h * S); if (f.legs) f.legs.forEach(([x, y]) => g.strokeCircle(x * S, y * S, f.legR * S)); }
+  }
+
+  updateHud(force) {
+    const b = this.ball;
+    const tl = UI.fmtTime(this.timeLeft); if (force || tl !== this._t) { this._t = tl; $("timer").textContent = tl; $("timer").classList.toggle("hurry", this.timeLeft <= 30); }
+    const ds = b.D.toFixed(1); if (force || ds !== this._d) {
+      this._d = ds; $("size").innerHTML = `${ds} <small>cm</small>`;
+      const p = clamp(Math.log(b.D / ROOM1.startD) / Math.log(ROOM1.goal / ROOM1.startD), 0, 1);
+      $("barFill").style.width = (p * 100).toFixed(1) + "%";
+      $("stageName").textContent = `${this.stageIdx + 1}단계 · ${SIZE_STAGES[this.stageIdx].name}`;
+    }
+    if (force || this.stats.count !== this._c) { this._c = this.stats.count; $("count").textContent = this.stats.count; }
+    const rs = this.stats.rares.size; if (force || rs !== this._r) { this._r = rs; $("rares").textContent = "◆".repeat(rs) + "◇".repeat(3 - rs); }
+    const cd = this.dashCd > 0 ? (1 - this.dashCd / 3) * 360 : 360; $("dash").style.setProperty("--cd", cd + "deg");
+  }
+}
