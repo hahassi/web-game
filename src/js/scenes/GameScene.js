@@ -239,7 +239,7 @@ class GameScene extends Phaser.Scene {
     const save = Save.load(), key = this.stage.key; const r1 = save[key] || { best: 0, stars: [false, false, false], codex: [] };
     r1.best = Math.max(r1.best, score); r1.stars = r1.stars.map((s, i) => s || stars[i]);
     r1.codex = Array.from(new Set([...(r1.codex || []), ...this.stats.seen])); save[key] = r1; Save.save(save);
-    clear ? Sfx.win() : Sfx.lose();
+    clear ? Sfx.clear() : Sfx.lose(); // 클리어는 잔잔한 축하음
     setTimeout(() => { if (this.state !== "RESULT") return; UI.show("result", true); $("btnAgain").focus(); }, 300);
   }
 
@@ -252,7 +252,7 @@ class GameScene extends Phaser.Scene {
     this.finalD = b.D; b.vx = b.vy = 0;
     this.ending = { t: 0, z0: cam.zoom, x0: cam.midPoint.x / S, y0: cam.midPoint.y / S, tick: -1, fell: false, done: false };
     UI.banner("목표 달성!", `어? ${this.stage.text.subj} 흔들려요…`);
-    Sfx.win();
+    Sfx.goal();
   }
   puff(x, y, size, rise, dur) {
     const p = this.add.image(x * S, y * S, "puff").setDisplaySize(size * S, size * S).setDepth(60).setAlpha(0).setRotation(Math.random() * 6);
@@ -506,7 +506,7 @@ class GameScene extends Phaser.Scene {
     if (!this.goalReached && D >= this.stage.goal) {
       this.goalReached = true;
       if (!continueAfterGoal) { this.updateHud(); this.startEnding(); }
-      else { UI.banner("목표 달성!", "60 cm까지 가면 별 하나 더"); Sfx.win(); }
+      else { UI.banner("목표 달성!", "60 cm까지 가면 별 하나 더"); Sfx.goal(); }
     }
   }
 

@@ -149,7 +149,7 @@ function canvasTex(scene, key, w, h, draw, opts = {}) {
   // public/assets 에서 불러온 디자이너 이미지(art_키)가 있으면 그걸 쓰고, 더미는 그리지 않음
   if (scene.textures.exists("art_" + key)) {
     const src = scene.textures.get("art_" + key).getSourceImage();
-    const img = opts.crop ? upscaleArt(artCrop(src), opts.cm) : src;
+    const img = opts.crop ? potCanvas(upscaleArt(artCrop(src), opts.cm)) : src;
     if (img instanceof HTMLCanvasElement) scene.textures.addCanvas(key, img); else scene.textures.addImage(key, img);
     return true;
   }
@@ -158,6 +158,19 @@ function canvasTex(scene, key, w, h, draw, opts = {}) {
   draw(c.getContext("2d"), c.width, c.height);
   scene.textures.addCanvas(key, c);
   return false;
+}
+// 가로·세로를 2의 거듭제곱(64, 128, 256, 512)으로 맞춤 → 밉맵이 만들어져서 멀리서 봐도 깔끔함
+// 물건은 항상 setDisplaySize 로 크기를 정해 그리므로 텍스처 비율이 바뀌어도 그림은 그대로. 원래 비율은 artAspect 에 보관
+// 가장자리 1px 은 투명하게 비워 둠 (밉맵용 반복 모드에서 반대쪽 끝 색이 번지지 않게)
+function potCanvas(img) {
+  if (!(img instanceof HTMLCanvasElement)) return img;
+  const pot = (n) => Math.min(512, Math.max(16, Math.pow(2, Math.round(Math.log2(n)))));
+  const o = document.createElement("canvas"); o.width = pot(img.width); o.height = pot(img.height);
+  const pad = Math.max(1, Math.round(Math.max(o.width, o.height) / 128));
+  const c = o.getContext("2d"); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+  c.drawImage(img, pad, pad, o.width - pad * 2, o.height - pad * 2);
+  o.artAspect = img.width / img.height;
+  return o;
 }
 function itemTexSize(it) {
   let w = it.w * S, h = it.h * S;
@@ -176,7 +189,7 @@ function freeItemTextures(scene, items) {
 function makeItemTextures(scene, items, stage) {
   const rnd = mulberry32(7);
   // 이 스테이지에서 가장 확대한 화면 폭(cm) 기준으로 필요한 해상도만 만듦
-  if (stage) ART_PPC = clamp(window.innerWidth / Math.max(MIN_VIEW_CM, stage.startD * CFG.viewMul), 12, 48);
+  if (stage) ART_PPC = clamp(window.innerWidth * (typeof RES !== "undefined" ? RES : 1) / Math.max(MIN_VIEW_CM, stage.startD * CFG.viewMul), 12, 64);
   for (const it of items) {
     const [tw, th] = itemTexSize(it);
     canvasTex(scene, "item_" + it.id, tw, th, (ctx, w, h) => {
@@ -193,7 +206,7 @@ function makeItemTextures(scene, items, stage) {
     }, { crop: it.art, cm: it.L });
     // 그림이 있으면 충돌 상자(w, h)를 잘라 낸 그림의 실제 비율에 맞춤 (긴 변 L 은 그대로)
     if (it.art && scene.textures.exists("art_item_" + it.id)) {
-      const im = scene.textures.get("item_" + it.id).getSourceImage(), asp = im.width / im.height;
+      const im = scene.textures.get("item_" + it.id).getSourceImage(), asp = im.artAspect || im.width / im.height;
       it.w = +(asp >= 1 ? it.L : it.L * asp).toFixed(2); it.h = +(asp >= 1 ? it.L / asp : it.L).toFixed(2);
     }
   }

@@ -36,7 +36,7 @@ const ASSET_FILES = {
 // circle = 몸통 원 지름 / 이미지 폭, centerY = 원 중심 높이, eyesY = 눈 중심 높이 (이미지 높이 대비)
 const PLAYER_ART = { circle: 0.88, centerY: 0.48, eyesY: 0.486 }; // circle: 털끝 말고 꽉 찬 몸통 기준(실측 반지름 0.44) → 충돌 원과 보이는 몸이 딱 맞음
 // 최대 확대 한계: 화면 폭이 이보다 좁아지지 않음 (작은 그림이 크게 늘어나 흐려지는 것 방지)
-const MIN_VIEW_CM = 40;
+const MIN_VIEW_CM = 48;
 const DEFAULTS = {
   absorbRatio: 0.6,  // L ≤ D × ratio 이면 붙음
   growth: 1.6,       // 물건 부피가 먼지뭉치 부피에 더해지는 배율 (책상 위: 물건이 촘촘해서 방 버전 5.0 → 1.6)

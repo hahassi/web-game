@@ -3,12 +3,16 @@
 /* =====================================================================
    부트 + UI 연결
    ===================================================================== */
+// 화면 배율(125%·150% 등)에 맞춰 더 촘촘하게 그림 → 흐릿함 줄임. 렉 때문에 최대 1.5배까지만
+const RES = Math.min(window.devicePixelRatio || 1, 1.5);
 const game = new Phaser.Game({
   type: Phaser.AUTO, parent: "game", backgroundColor: "#d9b8a8",
-  scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
-  render: { antialias: true, roundPixels: false },
+  scale: { mode: Phaser.Scale.NONE, width: Math.round(window.innerWidth * RES), height: Math.round(window.innerHeight * RES), zoom: 1 / RES },
+  // 밉맵: 멀리서(줌 아웃) 볼 때 물건 테두리가 지글거리지 않게 미리 줄인 그림을 씀
+  render: { antialias: true, roundPixels: false, mipmapFilter: "LINEAR_MIPMAP_LINEAR" },
   scene: [GameScene],
 });
+window.addEventListener("resize", () => game.scale.resize(Math.round(window.innerWidth * RES), Math.round(window.innerHeight * RES)));
 Game.togglePause = () => { const s = Game.scene; if (!s) return; if (s.state === "PLAYING") s.setPaused(true); else if (s.state === "PAUSED") s.setPaused(false); };
 
 // 시작 화면 캐릭터: 게임과 같은 더미 텍스처로 그림 (에셋 교체 시 같이 바뀜)

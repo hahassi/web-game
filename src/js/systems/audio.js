@@ -70,6 +70,30 @@ const Sfx = {
   pop() { if (!this.play("pop", 1.3)) { this.noise(0.6, 0.35, 900); this.tone(70, 0.6, "sine", 0.35, 0.4); } },
   tick() { if (!this.play("tick", 0.6)) this.tone(1500, 0.04, "square", 0.03); },
   win() { if (!this.play("win")) [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => this.tone(f, 0.35, "triangle", 0.09), i * 110)); },
+  /* 스테이지 클리어 축하: 부산스럽지 않게 — 오르골 같은 맑은 음이 천천히 올라가고, 마지막에 부드러운 화음이 길게 울림 */
+  chime(n, t, vol, dur) { // n = 음 번호(60 = 가운데 도)
+    const ctx = this.ctx, f = 440 * Math.pow(2, (n - 69) / 12), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = "lowpass"; lp.frequency.value = 3200;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * SYNTH_VOL, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(lp).connect(this.ctx.destination);
+    // 은은한 메아리
+    const d = ctx.createDelay(1), fb = ctx.createGain(); d.delayTime.value = 0.28; fb.gain.value = 0.25; lp.connect(d); d.connect(fb).connect(d); fb.connect(this.ctx.destination);
+    for (const [mul, v] of [[1, 1], [2, 0.18], [3.01, 0.06]]) { // 맑은 종소리: 기본음 + 약한 배음
+      const o = ctx.createOscillator(), og = ctx.createGain(); o.type = "sine"; o.frequency.value = f * mul; og.gain.value = v;
+      o.connect(og).connect(g); o.start(t); o.stop(t + dur + 0.05);
+    }
+  },
+  clear() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + 0.05;
+    [72, 76, 79, 84].forEach((n, i) => this.chime(n, t + i * 0.16, 0.16, 1.4));       // 도 미 솔 도 — 천천히 올라감
+    [60, 67, 72, 76].forEach((n) => this.chime(n, t + 0.7, 0.07, 2.6));             // 마지막에 부드러운 화음
+  },
+  goal() { // 목표 크기 도달(곧 무너짐): 짧고 작은 두 음
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + 0.02;
+    this.chime(79, t, 0.12, 0.9); this.chime(84, t + 0.14, 0.12, 1.1);
+  },
   lose() { if (!this.play("lose")) [392, 330, 262].forEach((f, i) => setTimeout(() => this.tone(f, 0.4, "sine", 0.1), i * 180)); },
 };
 
