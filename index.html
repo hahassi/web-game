@@ -6,7 +6,7 @@
 <title>먼지뭉치 굴리기</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
-<link rel="stylesheet" href="src/css/style.css?v=4">
+<link rel="stylesheet" href="src/css/style.css?v=5">
 </head>
 <body>
 
@@ -42,7 +42,7 @@
     <div class="card menu-card">
       <canvas id="heroBall" width="320" height="320" aria-label="먼지뭉치 캐릭터"></canvas>
       <h1>먼지뭉치 굴리기</h1>
-      <p>작은 물건부터 굴려 붙이며 커져 보세요!<br>목표 크기가 되면 책상이, 침대가 무너져요.</p>
+      <p>작은 물건부터 굴려 붙이며 커져 보세요!<br>목표 크기가 되면 무너지고 다음 스테이지로 넘어가요.</p>
       <div class="keys">
         <kbd>WASD / 방향키</kbd><span>굴리기</span>
         <kbd>Space</kbd><span>대시</span>
@@ -50,7 +50,7 @@
         <kbd>Esc</kbd><span>일시정지</span>
         <kbd>터치</kbd><span>화면을 끌어서 이동</span>
       </div>
-      <div class="row stages"><button class="btn primary" id="btnStart">스테이지 1 · 책상 위<small>2 → 40 cm</small></button><button class="btn primary" id="btnStart2">스테이지 2 · 침대 위<small>5 → 80 cm</small></button></div>
+      <div class="row stages"><button class="btn primary" id="btnStart">시작하기<small id="startSub">스테이지 1 · 책상 위</small></button></div>
     </div>
   </div>
 
@@ -84,6 +84,8 @@
     </div>
     <label class="chk"><input type="checkbox" id="chkContinue"> 목표 달성 후에도 계속 굴리기</label>
     <label class="chk"><input type="checkbox" id="chkDebug"> 충돌 원 표시</label>
+    <div class="tr"><span>스테이지 바로 시작 (테스트용)</span></div>
+    <div class="seg" id="stageSeg"><button data-v="1">1 책상</button><button data-v="2">2 침대</button><button data-v="3">3 카펫</button></div>
     <div class="row"><button class="btn" id="btnTuneReset">기본값</button><button class="btn primary" id="btnTuneClose">닫기</button></div>
   </aside>
 </div>

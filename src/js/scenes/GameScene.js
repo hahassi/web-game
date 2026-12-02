@@ -30,6 +30,7 @@ class GameScene extends Phaser.Scene {
     this.hasPlayerArt = this.textures.exists("player_body") && this.textures.exists("player_eyes");
     makeTextures(this);
     this.eyeSplit = this.hasPlayerArt ? splitEyes(this, "player_eyes") : null; // 검은동자만 따로 움직이도록 분리
+    this.rollBody = this.hasPlayerArt ? makeRollBody(this, "player_body") : null; // 공처럼 굴러가는 몸통
     this.setStage(1);
     refreshMenu();
     this.cameras.main.setBackgroundColor("#d9b8a8");
@@ -42,9 +43,14 @@ class GameScene extends Phaser.Scene {
   }
 
   // 스테이지 고르기 (1 = 책상, 2 = 침대). 크기 단계 이름도 스테이지 것으로 바꿈
+  // 물건 텍스처는 지금 스테이지 것만 만들고, 이전 스테이지 것은 지움 (렉·메모리 줄이기)
   setStage(no) {
-    this.stage = STAGES.find(s => s.no === no) || STAGE1;
-    SIZE_STAGES = this.stage.sizes;
+    const next = STAGES.find(s => s.no === no) || STAGE1;
+    if (next === this.stage) return;
+    if (this.stage) freeItemTextures(this, this.stage.items);
+    this.stage = next;
+    SIZE_STAGES = next.sizes;
+    makeItemTextures(this, next.items, next);
   }
 
   /* ---------- 판 (바닥 그림, 가구) : 판마다 새로 만듦 (엔딩에서 무너지므로) ---------- */
@@ -113,7 +119,7 @@ class GameScene extends Phaser.Scene {
     this.buildDesk();
     if (this.items) for (const it of this.items) it.spr.destroy();
     if (this.attached) for (const a of this.attached) a.spr.destroy();
-    if (this.ball) { this.ball.body.destroy(); this.ball.shadow.destroy(); this.ball.eyes.forEach(e => e.destroy()); }
+    if (this.ball) { this.ball.body.destroy(); this.ball.shadow.destroy(); this.ball.eyes.forEach(e => e.destroy()); if (this.ball.roll) { this.ball.roll.destroy(); this.ball.fringe.destroy(); this.ball.feet.destroy(); } }
     const R = this.stage;
     this.items = []; this.attached = [];
     this.time0 = 0;
@@ -127,6 +133,11 @@ class GameScene extends Phaser.Scene {
       x: R.start[0], y: R.start[1], vx: 0, vy: 0, V: ballVol(R.startD), D: R.startD,
       face: { x: 0, y: -1 }, spin: 0, blinkT: 2, pupil: [0, 0, 1], // pupil: 눈알(작은 공) 표면 위 검은동자 방향',
       shadow: this.add.image(0, 0, "shadow").setDepth(4),
+      // 굴러가는 몸통(구)과 둘레 털끝. M = 몸의 x·y·z 축이 화면에서 가리키는 방향 (처음엔 똑바로 선 자세)
+      roll: this.rollBody ? this.add.image(0, 0, "body_roll").setDepth(5.02) : null,
+      fringe: this.rollBody ? this.add.image(0, 0, "body_fringe").setOrigin(0.5, PLAYER_ART.centerY).setDepth(5.01) : null,
+      feet: this.rollBody ? this.add.image(0, 0, "body_feet").setOrigin(0.5, PLAYER_ART.centerY).setDepth(4.99) : null, // 굴러도 항상 아래에 고정
+      M: [1, 0, 0, 0, 1, 0, 0, 0, 1],
       body: this.hasPlayerArt ? this.add.image(0, 0, "player_body").setOrigin(0.5, PLAYER_ART.centerY).setDepth(5) : this.add.image(0, 0, "dustball_body").setDepth(5),
       eyes: this.hasPlayerArt ? (this.eyeSplit
         ? [this.add.image(0, 0, "eyes_base").setOrigin(0.5, PLAYER_ART.eyesY).setDepth(8), ...this.eyeSplit.eyes.map((e, i) => this.add.image(0, 0, "eyes_pupil_" + i).setDepth(9))]
@@ -286,7 +297,7 @@ class GameScene extends Phaser.Scene {
     // 상판: 가운데가 꺾이며 양쪽이 안쪽으로 기울어 떨어짐
     this.tweens.add({ targets: this.deskL, angle: 14, duration: 350, ease: "Quad.easeIn", onComplete: () => fall(this.deskL, -1, 0, 10) });
     this.tweens.add({ targets: this.deskR, angle: -14, duration: 350, ease: "Quad.easeIn", onComplete: () => fall(this.deskR, 1, 0, -10) });
-    const rest = [...this.deskObjs.filter(o => o !== this.deskL && o !== this.deskR), ...this.items.map(i => i.spr), ...this.attached.map(a => a.spr), this.ball.body, this.ball.shadow, ...this.ball.eyes];
+    const rest = [...this.deskObjs.filter(o => o !== this.deskL && o !== this.deskR), ...this.items.map(i => i.spr), ...this.attached.map(a => a.spr), this.ball.body, this.ball.shadow, this.ball.roll, this.ball.fringe, this.ball.feet, ...this.ball.eyes];
     for (const o of rest) { if (!o || !o.active) continue; const side = o.x < CX ? -1 : 1; fall(o, side, 120 + Math.random() * 300, side * (10 + Math.random() * 50)); }
     // 큰 먼지 구름
     for (let i = 0; i < 70; i++) this.time.delayedCall(250 + Math.random() * 700, () => this.puff(Math.random() * R.w, R.h * (0.2 + Math.random() * 0.9), 30 + Math.random() * 50, 15 + Math.random() * 30, 1400 + Math.random() * 900));
@@ -487,7 +498,7 @@ class GameScene extends Phaser.Scene {
     const si = stageIndex(D);
     if (si > this.stageIdx) {
       this.stageIdx = si; const st = SIZE_STAGES[si];
-      UI.banner("쑥!", `${si + 1}단계 · ${st.name}`); Sfx.grow();
+      UI.banner("쑥!", st.name); Sfx.grow();
       this.cameras.main.shake(260, 0.006);
       this.cameras.main.setZoom(this.cameras.main.zoom * 1.12); // 줌아웃 전에 살짝 당겼다가 놓기
     } else if (si < this.stageIdx) this.stageIdx = si;
@@ -501,7 +512,9 @@ class GameScene extends Phaser.Scene {
 
   /* ---------- 굴러가는 표현 ---------- */
   roll(ux, uy, angle) {
-    this.ball.spin += angle * (ux >= 0 ? 1 : -1);
+    { const M = this.ball.M; // 몸통 구도 같은 축으로 굴림 (열마다 회전)
+      for (let i = 0; i < 9; i += 3) { const v = rotOnSphere([M[i], M[i + 1], M[i + 2]], ux, uy, angle); M[i] = v[0]; M[i + 1] = v[1]; M[i + 2] = v[2]; } }
+    this.ball.spin += angle * (Math.abs(ux) > 0.2 ? Math.sign(ux) : (uy >= 0 ? 1 : -1)); // 오른쪽(아래)으로 가면 시계 방향
     // 구 표면 모드: 이동 방향 u 로 굴러감 → 회전축 a = (-uy, ux, 0)
     const ax = -uy, ay = ux, c = Math.cos(angle), s = Math.sin(angle);
     for (const a of this.attached) {
@@ -521,8 +534,20 @@ class GameScene extends Phaser.Scene {
     b.mv = (b.mv || 0) + (mv - (b.mv || 0)) * Math.min(1, dt * 10); const m = b.mv;
     const ux = spd > 1e-3 ? b.vx / spd : 0, uy = spd > 1e-3 ? b.vy / spd : 0;
     const hop = Math.abs(Math.sin(t * 13)) * Rpx * 0.1 * Math.min(1, m);
-    const stretch = 1 + 0.22 * Math.min(1, m), sxk = 1 + (stretch - 1) * (Math.abs(ux) - Math.abs(uy)), syk = 2 - sxk;
-    const lean = ux * 0.32 * Math.min(1, m);
+    const sxk = 1, syk = 1; // 몸 형태(아웃라인)는 디자인 그대로 유지 — 늘리거나 찌그러뜨리지 않음
+    // 공처럼 굴러가기: 멈추면 몸이 천천히 똑바로 선 자세(M = 단위 행렬)로 돌아옴
+    const M = b.M;
+    if (m < 0.12 || this.state !== "PLAYING") {
+      const k = Math.min(1, dt * 4), I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      for (let i = 0; i < 9; i++) M[i] += (I[i] - M[i]) * k;
+      // 다시 직교 정규화 (Gram-Schmidt)
+      let l = Math.hypot(M[0], M[1], M[2]) || 1; M[0] /= l; M[1] /= l; M[2] /= l;
+      let d = M[0] * M[3] + M[1] * M[4] + M[2] * M[5]; M[3] -= d * M[0]; M[4] -= d * M[1]; M[5] -= d * M[2];
+      l = Math.hypot(M[3], M[4], M[5]) || 1; M[3] /= l; M[4] /= l; M[5] /= l;
+      M[6] = M[1] * M[5] - M[2] * M[4]; M[7] = M[2] * M[3] - M[0] * M[5]; M[8] = M[0] * M[4] - M[1] * M[3];
+    }
+    // 똑바로 서 있고 거의 멈췄을 때만 발 달린 원래 그림이 보임
+    const upright = this.rollBody ? clamp((M[8] - 0.96) / 0.04, 0, 1) * clamp(1 - m / 0.15, 0, 1) : 1;
     const bx = b.x * S, by = b.y * S - hop;
     b.shadow.setPosition(b.x * S + Rpx * 0.18, b.y * S + Rpx * 0.28).setDisplaySize(Rpx * 2.5 * (1 - hop / Rpx * 0.5), Rpx * 2.2 * (1 - hop / Rpx * 0.5));
     const wob = 1 + Math.sin(t * 9) * 0.015;
@@ -530,7 +555,15 @@ class GameScene extends Phaser.Scene {
     if (this.hasPlayerArt) { // 디자이너 몸통: 정사각형, 아래에 발이 있음
       b.body.setPosition(bx, by).setDisplaySize(artW * wob * sxk, artW / wob * syk);
     } else b.body.setPosition(bx, by).setDisplaySize(Rpx * 2.25 * wob * sxk, Rpx * 2.25 / wob * syk);
-    b.body.setRotation(rollMode === "spin" ? b.spin : Math.sin(t * 0.7) * 0.05 + lean);
+    b.body.setRotation(Math.sin(t * 0.7) * 0.05).setAlpha(upright);
+    if (b.roll) {
+      drawRollBody(this.rollBody, M);
+      // 아웃라인(둘레 털)은 원래 그림 그대로 고정, 안쪽 구만 굴러감(가장자리는 부드럽게 섞임)
+      b.roll.setPosition(bx, by).setDisplaySize(Rpx * 2, Rpx * 2).setAlpha(1 - upright);
+      b.fringe.setPosition(bx, by).setDisplaySize(artW, artW).setRotation(0).setAlpha(1 - upright);
+      // 발은 회전하지 않고 몸 아래에 그대로. 움직이면 종종걸음처럼 살짝 흔들림
+      b.feet.setPosition(bx, by).setDisplaySize(artW * sxk, artW * syk).setRotation(Math.sin(t * 16) * 0.12 * Math.min(1, m)).setAlpha(1 - upright);
+    }
     for (const a of this.attached) {
       const w = a.def.w * S, h = a.def.h * S;
       if (rollMode === "spin") {
@@ -549,9 +582,15 @@ class GameScene extends Phaser.Scene {
     const er = Rpx * 0.2, off = Rpx * 0.3, side = Rpx * 0.26;
     b.blinkT -= dt; const blink = b.blinkT < 0.12 ? 0.15 : 1; if (b.blinkT < 0) b.blinkT = 2.5 + Math.random() * 3;
     if (this.hasPlayerArt) { // 눈 이미지를 몸통과 같은 크기로 겹치고, 가는 방향으로 살짝 치우치게 + 눈 깜빡임
-      // 빠를수록 눈 전체가 가는 쪽으로 크게 쏠림
-      const ey = by + (PLAYER_ART.eyesY - PLAYER_ART.centerY) * artW * syk, ex = bx + fx * Rpx * (0.1 + 0.24 * Math.min(1, m)), eyY = ey + fy * Rpx * (0.07 + 0.18 * Math.min(1, m));
-      b.eyes[0].setPosition(ex, eyY).setDisplaySize(artW * sxk, artW * blink * syk).setRotation(lean);
+      // 얼굴은 몸통 구의 앞면에 붙어 있음 → 같이 굴러서 위·옆으로 넘어갔다가 반대편에서 다시 나옴
+      const e0 = clamp((PLAYER_ART.eyesY - PLAYER_ART.centerY) * artW / Rpx, -0.9, 0.9), ez0 = Math.sqrt(1 - e0 * e0);
+      const fX = M[3] * e0 + M[6] * ez0, fY = M[4] * e0 + M[7] * ez0, fZ = M[5] * e0 + M[8] * ez0;
+      const rot = Math.atan2(-M[3], M[4]), cr = Math.cos(rot), sr = Math.sin(rot); // 몸의 아래쪽이 화면에서 향한 방향
+      // 원근: 가장자리로 갈수록 바깥 방향(φ)으로 납작해지고, 뒤로 넘어가면 사라짐
+      const fz = Math.max(0, fZ), phi = Math.atan2(fY, fX) - rot, kf = 0.75 + 0.25 * fz;
+      const kx = kf * (1 - (1 - fz) * Math.abs(Math.cos(phi))), ky = kf * (1 - (1 - fz) * Math.abs(Math.sin(phi))), fa = clamp((fZ - 0.05) / 0.25, 0, 1);
+      const ex = bx + fX * Rpx * 0.92 * sxk, eyY = by + fY * Rpx * 0.92 * syk;
+      b.eyes[0].setPosition(ex, eyY).setDisplaySize(artW * sxk * kx, artW * blink * syk * ky).setRotation(rot).setAlpha(fa);
       if (this.eyeSplit) { // 검은동자: 조작 방향(없으면 가던 방향)으로 눈알 표면을 따라 도로록 굴러감
         const d = this.state === "PLAYING" ? this.lookDir : null;
         const t = d ? [d.x * 0.93, d.y * 0.93, 0.37] : [fx * 0.5, fy * 0.5, 0.87], p = b.pupil;
@@ -560,15 +599,14 @@ class GameScene extends Phaser.Scene {
           const step = Math.min(ang, dt * 9), s = Math.sin(ang), a = Math.sin(ang - step) / s, c = Math.sin(step) / s;
           b.pupil = [p[0] * a + t[0] * c, p[1] * a + t[1] * c, p[2] * a + t[2] * c];
         }
-        const [qx, qy, qz] = b.pupil, E = this.eyeSplit, sc = artW / E.w, show = qz > -0.1;
+        const [qx, qy, qz] = b.pupil, E = this.eyeSplit, sc = artW / E.w * kf, show = qz > -0.1 && fa > 0.05;
         E.eyes.forEach((e, i) => {
           const travel = (e.wr - e.r * (0.55 + 0.45 * Math.max(0, qz))) * 0.98; // 검은동자가 흰자 밖으로 안 나가게
-          const ox = ((e.ex / E.w - 0.5) * artW + qx * travel * sc) * sxk;
-          const oy = ((e.ey / E.h - PLAYER_ART.eyesY) * artW + qy * travel * sc) * blink * syk;
-          const cl = Math.cos(lean), sl = Math.sin(lean); // 몸이 기운 만큼 같이 돌림
+          // 흰자 중심은 몸통과 같이 회전, 검은동자는 그 안에서 화면 기준 조작 방향을 봄
+          const lx = (e.ex / E.w - 0.5) * artW * kx * sxk, ly = (e.ey / E.h - PLAYER_ART.eyesY) * artW * ky * blink * syk;
           const k = 0.55 + 0.45 * Math.max(0, qz); // 옆으로 돌수록 작아 보임
-          b.eyes[i + 1].setVisible(show && blink > 0.5).setPosition(ex + ox * cl - oy * sl, eyY + ox * sl + oy * cl).setRotation(lean)
-            .setDisplaySize(e.size * sc * k * sxk, e.size * sc * k * blink * syk);
+          b.eyes[i + 1].setVisible(show && blink > 0.5).setPosition(ex + lx * cr - ly * sr + qx * travel * sc, eyY + lx * sr + ly * cr + qy * travel * sc * blink).setRotation(rot).setAlpha(fa)
+            .setDisplaySize(e.size * sc * k * sxk * kx / kf, e.size * sc * k * blink * syk * ky / kf);
         });
       }
       return;
@@ -618,7 +656,7 @@ class GameScene extends Phaser.Scene {
       this._d = ds; $("size").innerHTML = `${ds} <small>cm</small>`;
       const p = clamp(Math.log(b.D / this.stage.startD) / Math.log(this.stage.goal / this.stage.startD), 0, 1);
       $("barFill").style.width = (p * 100).toFixed(1) + "%";
-      $("stageName").textContent = `${this.stageIdx + 1}단계 · ${SIZE_STAGES[this.stageIdx].name}`;
+      $("stageName").textContent = `스테이지 ${this.stage.no} ${this.stage.name} · ${SIZE_STAGES[this.stageIdx].name}`;
     }
     if (force || this.stats.count !== this._c) { this._c = this.stats.count; $("count").textContent = this.stats.count; }
     const rs = this.stats.rares.size; if (force || rs !== this._r) { this._r = rs; $("rares").textContent = "◆".repeat(rs) + "◇".repeat(3 - rs); }

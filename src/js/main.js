@@ -12,7 +12,15 @@ const game = new Phaser.Game({
 Game.togglePause = () => { const s = Game.scene; if (!s) return; if (s.state === "PLAYING") s.setPaused(true); else if (s.state === "PAUSED") s.setPaused(false); };
 
 // 시작 화면 캐릭터: 게임과 같은 더미 텍스처로 그림 (에셋 교체 시 같이 바뀜)
-function refreshMenu() { drawBunny($("heroBall"), true); }
+// 스테이지는 순서대로 열림: 1은 처음부터, 2는 1을 깨면, 3은 2를 깨면 (튜닝 패널에서 전부 열기 가능)
+function stageOpen(no) { if (no === 1) return true; const r = Save.load()["stage" + (no - 1)]; return !!(r && r.stars && r.stars[0]); }
+// 시작하기 = 열린 스테이지 중 가장 뒤 스테이지부터 (고르는 화면 없음, 깨면 결과 화면에서 다음 스테이지로)
+function progressStage() { let n = 1; for (const s of STAGES) if (stageOpen(s.no)) n = s.no; return n; }
+function refreshMenu() {
+  drawBunny($("heroBall"), true);
+  const st = STAGES.find(s => s.no === progressStage());
+  $("startSub").textContent = `스테이지 ${st.no} · ${st.name}`;
+}
 function hideEscape() { const e = $("escape"); e.classList.remove("on", "top"); e.hidden = true; $("result").classList.remove("after-escape"); }
 function drawBunny(c, withItems) {
   const s = Game.scene; if (!s || !s.textures.exists("dustball_body")) return;
@@ -21,7 +29,7 @@ function drawBunny(c, withItems) {
   const art = s.hasPlayerArt;
   if (art) ctx.drawImage(img("player_body"), W * 0.04, W * 0.04, W * 0.92, W * 0.92);
   else ctx.drawImage(img("dustball_body"), W * 0.08, W * 0.08, W * 0.84, W * 0.84);
-  const stuck = withItems ? [["item_coin", 0.22, 0.3, 0.14, 0.14, -0.4], ["item_pink_flower_sticker", 0.68, 0.62, 0.13, 0.13, 0.6], ["item_crumb", 0.3, 0.68, 0.09, 0.07, 0.2], ["item_bear_face_badge", 0.62, 0.22, 0.13, 0.13, 0.3]] : [];
+  const stuck = (withItems ? [["item_coin", 0.22, 0.3, 0.14, 0.14, -0.4], ["item_pink_flower_sticker", 0.68, 0.62, 0.13, 0.13, 0.6], ["item_crumb", 0.3, 0.68, 0.09, 0.07, 0.2], ["item_bear_face_badge", 0.62, 0.22, 0.13, 0.13, 0.3]] : []).filter(([k]) => s.textures.exists(k)); // 지금 스테이지 텍스처만 있음
   for (const [k, x, y, w, h, r] of stuck) { ctx.save(); ctx.translate(x * W, y * W); ctx.rotate(r); ctx.drawImage(img(k), -w * W / 2, -h * W / 2, w * W, h * W); ctx.restore(); }
   if (art) { ctx.drawImage(img("player_eyes"), W * 0.04, W * 0.04, W * 0.92, W * 0.92); return; } // 몸통과 같은 자리에 겹침
   for (const ex of [0.4, 0.6]) {
@@ -29,8 +37,7 @@ function drawBunny(c, withItems) {
     ctx.drawImage(img("eye_pupil"), (ex - 0.035) * W, 0.46 * W, 0.07 * W, 0.07 * W);
   }
 }
-$("btnStart").onclick = () => Game.scene && Game.scene.startGame(1);
-$("btnStart2").onclick = () => Game.scene && Game.scene.startGame(2);
+$("btnStart").onclick = () => Game.scene && Game.scene.startGame(progressStage());
 $("btnNext").onclick = () => Game.scene.startGame(Game.scene.stage.no + 1);
 $("btnAgain").onclick = () => Game.scene.startGame();
 $("btnRestart").onclick = () => Game.scene.startGame();
@@ -64,3 +71,4 @@ document.querySelectorAll("#rollSeg button").forEach(btn => btn.onclick = () => 
 });
 $("chkContinue").onchange = (e) => { continueAfterGoal = e.target.checked; };
 $("chkDebug").onchange = (e) => { debugDraw = e.target.checked; };
+document.querySelectorAll("#stageSeg button").forEach(btn => btn.onclick = () => { toggleTune(false); Game.scene && Game.scene.startGame(+btn.dataset.v); });

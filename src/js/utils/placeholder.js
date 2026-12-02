@@ -17,16 +17,19 @@ function artCrop(src) {
   o.getContext("2d").drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
   return o;
 }
-// 게임 속 크기(cm)에서 가장 크게 확대될 때 픽셀 계단이 보이지 않게 미리 부드럽게 키워 둠 (목표 40px/cm, 최대 1024px)
+// 게임 속 크기(cm)에서 가장 크게 확대될 때 픽셀 계단이 보이지 않게 미리 부드럽게 키워 둠
+// ppc = 그 스테이지에서 가장 확대했을 때 화면 1cm 당 픽셀 수. 그보다 크게 만들면 메모리만 먹고 렉이 걸림 → 최대 512px
 // 디자이너 그림은 도트가 아니라 작게 줄인 일러스트라서, 계단을 살리는 도트 확대보다 부드러운 보간이 덜 깨져 보임
+let ART_PPC = 40;
 function upscaleArt(img, cm) {
   if (!(img instanceof HTMLCanvasElement) || !cm) return img;
-  const long = Math.max(img.width, img.height), want = Math.min(1024, Math.max(128, cm * 40));
+  const long = Math.max(img.width, img.height), want = Math.round(Math.min(512, Math.max(64, cm * ART_PPC)));
+  if (want < long * 1.15) return img; // 거의 같은 크기면 그대로 (무한 반복 방지)
   if (long >= want) return img;
   let cur = img;
   while (Math.max(cur.width, cur.height) < want) { // 2배씩 나눠 키우면 한 번에 키울 때보다 덜 뭉개짐
-    const k = Math.min(2, want / Math.max(cur.width, cur.height));
-    const o = document.createElement("canvas"); o.width = Math.round(cur.width * k); o.height = Math.round(cur.height * k);
+    const k = Math.max(1.15, Math.min(2, want / Math.max(cur.width, cur.height)));
+    const o = document.createElement("canvas"); o.width = Math.max(cur.width + 1, Math.round(cur.width * k)); o.height = Math.max(cur.height + 1, Math.round(cur.height * k));
     const c = o.getContext("2d"); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high"; c.drawImage(cur, 0, 0, o.width, o.height);
     cur = o;
   }
@@ -95,6 +98,52 @@ function splitEyes(scene, key) {
   scene.textures.addCanvas("eyes_base", base);
   return { w, h, eyes: pupils };
 }
+/* 공처럼 굴러가는 몸통
+   몸통 그림의 동그란 털 부분(지름 = PLAYER_ART.circle)을 구의 앞면 무늬로 쓰고, 뒷면은 앞면을 비춰 씀
+   매 프레임 회전 행렬 M(열 = 몸의 x·y·z 축이 화면에서 가리키는 방향)으로 구를 다시 그림
+   body_roll: 굴러가는 구(발 없음), body_fringe: 둘레 털끝만(발은 잘라 냄) */
+function makeRollBody(scene, key) {
+  const img = scene.textures.get(key).getSourceImage(), W = img.width, H = img.height, N = 160;
+  const cx = W / 2, cy = H * PLAYER_ART.centerY, r0 = W * PLAYER_ART.circle / 2;
+  const c = document.createElement("canvas"); c.width = c.height = N;
+  const ctx = c.getContext("2d"); ctx.drawImage(img, cx - r0, cy - r0, r0 * 2, r0 * 2, 0, 0, N, N);
+  let src; try { src = ctx.getImageData(0, 0, N, N).data; } catch (e) { return null; }
+  if (scene.textures.exists("body_roll")) scene.textures.remove("body_roll");
+  const tex = scene.textures.createCanvas("body_roll", N, N), out = tex.getContext().createImageData(N, N);
+  // 둘레 털끝: 몸통 원보다 조금 큰 원 안쪽만 남김 → 아래로 튀어나온 발이 잘림
+  const f = document.createElement("canvas"); f.width = W; f.height = H;
+  const fc = f.getContext("2d"); fc.beginPath(); fc.arc(cx, cy, r0 * 1.1, 0, Math.PI * 2); fc.clip(); fc.drawImage(img, 0, 0);
+  if (scene.textures.exists("body_fringe")) scene.textures.remove("body_fringe");
+  scene.textures.addCanvas("body_fringe", f);
+  // 발: 몸통 원 바깥 + 아래쪽만 남김 → 굴러가도 항상 아래에 붙어 있음
+  const ft = document.createElement("canvas"); ft.width = W; ft.height = H;
+  const tc = ft.getContext("2d"); tc.beginPath(); tc.rect(0, cy + r0 * 0.55, W, H); tc.clip(); tc.drawImage(img, 0, 0);
+  tc.globalCompositeOperation = "destination-out"; tc.beginPath(); tc.arc(cx, cy, r0 * 0.97, 0, Math.PI * 2); tc.fill();
+  if (scene.textures.exists("body_feet")) scene.textures.remove("body_feet");
+  scene.textures.addCanvas("body_feet", ft);
+  return { N, src, tex, out, last: "" };
+}
+/* 원래 몸통 그림을 그대로 구에 입힘 (정사영: 정면에서 보면 원래 그림과 똑같음)
+   뒷면은 앞면 그림을 앞뒤로 비춘 것 → 앞뒤가 만나는 테두리에서 같은 점을 가져와 끊기지 않음
+   아웃라인(둘레 털)은 원래 그림(body_fringe)이 고정으로 그리고, 이 구는 안쪽만 덮음 */
+function drawRollBody(rb, M) {
+  const k = M.map(v => v.toFixed(3)).join(); if (k === rb.last) return; rb.last = k; // 안 굴렀으면 다시 안 그림
+  const { N, src, out } = rb, d = out.data, [a0, a1, a2, b0, b1, b2, c0, c1, c2] = M, K = 0.9;
+  for (let py = 0; py < N; py++) {
+    const v = (py + 0.5) / N * 2 - 1;
+    for (let px = 0; px < N; px++) {
+      const u = (px + 0.5) / N * 2 - 1, d2 = u * u + v * v, o = (py * N + px) * 4;
+      if (d2 > 1) { d[o + 3] = 0; continue; }
+      const z = Math.sqrt(1 - d2);
+      // 화면 점 p 를 몸 좌표로: q = Mᵀ p
+      const qx = a0 * u + a1 * v + a2 * z, qy = b0 * u + b1 * v + b2 * z;
+      const sx = Math.min(N - 1, Math.max(0, ((qx * K + 1) / 2 * N) | 0)), sy = Math.min(N - 1, Math.max(0, ((qy * K + 1) / 2 * N) | 0)), s = (sy * N + sx) * 4;
+      const sh = 0.8 + 0.2 * z; // 가장자리 살짝 어둡게 → 입체감
+      d[o] = src[s] * sh; d[o + 1] = src[s + 1] * sh; d[o + 2] = src[s + 2] * sh; d[o + 3] = d2 < 0.6 ? 255 : 255 * Math.max(0, 1 - (d2 - 0.6) / 0.3); // 가장자리는 투명하게 → 밑의 원래 아웃라인이 보임
+    }
+  }
+  rb.tex.getContext().putImageData(out, 0, 0); rb.tex.refresh();
+}
 function canvasTex(scene, key, w, h, draw, opts = {}) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   // public/assets 에서 불러온 디자이너 이미지(art_키)가 있으면 그걸 쓰고, 더미는 그리지 않음
@@ -120,9 +169,15 @@ function rr(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
-function makeTextures(scene) {
+// 물건 텍스처는 지금 스테이지 것만 만듦 (확대용 고해상도라 메모리를 많이 씀 → 스테이지를 바꾸면 이전 것은 지움)
+function freeItemTextures(scene, items) {
+  for (const it of items) if (scene.textures.exists("item_" + it.id)) scene.textures.remove("item_" + it.id);
+}
+function makeItemTextures(scene, items, stage) {
   const rnd = mulberry32(7);
-  for (const it of ITEMS) {
+  // 이 스테이지에서 가장 확대한 화면 폭(cm) 기준으로 필요한 해상도만 만듦
+  if (stage) ART_PPC = clamp(window.innerWidth / Math.max(MIN_VIEW_CM, stage.startD * CFG.viewMul), 12, 48);
+  for (const it of items) {
     const [tw, th] = itemTexSize(it);
     canvasTex(scene, "item_" + it.id, tw, th, (ctx, w, h) => {
       const o = Math.max(1.5, Math.min(4, Math.min(w, h) / 8));
@@ -142,9 +197,12 @@ function makeTextures(scene) {
       it.w = +(asp >= 1 ? it.L : it.L * asp).toFixed(2); it.h = +(asp >= 1 ? it.L / asp : it.L).toFixed(2);
     }
   }
+}
+function makeTextures(scene) {
+  const rnd = mulberry32(7);
   // 스테이지 바닥 그림 (디자이너 그림이 없을 때만 더미)
-  for (const key of ["board_desk", "board_bed"]) canvasTex(scene, key, 1024, 1024, (ctx, w, h) => {
-    ctx.fillStyle = key === "board_bed" ? "#fbf6f2" : "#f0c48e"; ctx.fillRect(0, 0, w, h);
+  for (const key of ["board_desk", "board_bed", "board_carpet"]) canvasTex(scene, key, 1024, 1024, (ctx, w, h) => {
+    ctx.fillStyle = key === "board_bed" ? "#fbf6f2" : key === "board_carpet" ? "#e9d3dc" : "#f0c48e"; ctx.fillRect(0, 0, w, h);
   });
   // 침대 위 이불 (그림, 충돌 없음)
   canvasTex(scene, "deco_duvet_cream", 400, 300, (ctx, w, h) => { ctx.fillStyle = "#f7ecdf"; rr(ctx, 4, 4, w - 8, h - 8, 40); ctx.fill(); }, { crop: true, cm: 128 });

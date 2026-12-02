@@ -231,5 +231,96 @@ const BED_ROWS = [
 ];
 const BED_ITEMS = buildItems(BED_ROWS, "bed_", (L) => L < 3 ? BZ_TINY : L < 7 ? BZ_SMALL : BZ_MID,
   (id, mat, extra) => !!extra.flat || (mat === "paper" && !["notebook_stack", "pink_snack_box", "honey_snack_bag", "bear_notebook"].includes(id)));
-const ITEMS = [...DESK_ITEMS, ...BED_ITEMS]; // 텍스처·그림 불러오기는 모든 스테이지 물건을 한 번에
+/* ── 스테이지 3: 카펫 위 (8 → 100 cm). 그림: room1/carpet/{크기}/ ── */
+const CARPET_ART = "items/[ IMG ]/room1/carpet/";
+const C16 = CARPET_ART + "16x16/", C32 = CARPET_ART + "32x32/", C64 = CARPET_ART + "64x64/", C128 = CARPET_ART + "128x128/";
+const CZ_TINY = ["start", "start", "small", "top", "mid", "low", "any"];
+const CZ_SMALL = ["small", "top", "mid", "low", "any"];
+const CZ_MID = ["top", "mid", "low", "any"];
+const CARPET_ROWS = [
+  // ── 1단계 (보풀 공 8~15 cm) ──
+  ["fluff", "카펫 털", "청소기를 돌린 지 오래됐다.", 1.3, 1.3, "fabric", 120, null, { shape: "blob" }],
+  ["crumb", "과자 부스러기", "감자칩의 흔적.", 1.1, 1.33, "food", 70, null, { shape: "blob" }],
+  ["hair", "머리카락", "카펫 털 사이에 꼭 끼어 있다.", 2.2, 10, "hair", 40, null, { shape: "line", flat: true }],
+  ["blue_star_sticker_small", "작은 파란 별 스티커", "스티커 시트에서 떨어졌다.", 2.8, 1.08, "paper", 22, C16],
+  ["pink_star_sticker", "분홍 별 스티커", "반짝반짝.", 2.8, 1, "paper", 22, C16],
+  ["yellow_star_sticker", "노란 별 스티커", "참 잘했어요.", 2.8, 1, "paper", 22, C16],
+  // ── 2단계 (카펫 털뭉치 15~30 cm) ──
+  ["bear_face_sticker_small", "곰 얼굴 스티커", "작은 곰이 웃고 있다.", 4, 1.2, "paper", 8, C32],
+  ["cherry_sticker", "체리 스티커", "새콤해 보인다.", 4, 1.04, "paper", 8, C32],
+  ["potato_chip_small", "작은 감자칩", "봉지 바닥의 부스러기.", 4, 1.36, "food", 8, C32],
+  ["blue_star_sticker", "파란 별 스티커", "다이어리에 붙이려던 것.", 4.5, 1.25, "paper", 7, C32],
+  ["bear_face_sticker_large", "큰 곰 스티커", "곰 스티커 중 제일 크다.", 5, 1.15, "paper", 6, C32],
+  ["potato_chip_round", "동그란 감자칩", "아직 바삭하다.", 5, 1.43, "food", 7, C32],
+  ["potato_chip_folded", "접힌 감자칩", "제일 맛있는 모양.", 5, 1.2, "food", 6, C32],
+  ["square_cracker", "네모 크래커", "반쯤 먹다 떨어뜨렸다.", 5, 1.2, "food", 6, C32],
+  ["blue_wrapped_candy", "파란 사탕", "소다맛.", 5, 1.3, "food", 6, C32],
+  ["pink_wrapped_candy", "분홍 사탕", "딸기맛.", 5, 1.36, "food", 6, C32],
+  ["pink_bow_small", "작은 분홍 리본", "머리띠에서 떨어졌다.", 5, 1.58, "fabric", 6, C32],
+  ["pink_rectangular_eraser", "분홍 지우개", "숙제하다 굴러왔다.", 5, 0.6, "rubber", 5, C32],
+  ["potato_chips_pair", "감자칩 두 조각", "꼭 붙어 있는 감자칩.", 6, 1.58, "food", 5, C32],
+  ["pink_bow_clip", "리본 집게핀", "앞머리용 핀.", 6, 1.3, "plastic", 4, C32],
+  ["pink_bow", "분홍 리본", "선물 상자에서 떼어 냈다.", 7, 1.76, "fabric", 4, C32],
+  ["pink_marker", "분홍 마커", "뚜껑이 없다.", 7, 0.57, "plastic", 4, C32],
+  // ── 3단계 (과자 덩어리 30~50 cm) ──
+  ["light_pink_eraser", "연분홍 지우개", "새것처럼 깨끗하다.", 7, 0.53, "rubber", 3, C64],
+  ["bear_round_compact", "곰 동그란 팩트", "거울이 깨질까 조심.", 8, 1.18, "plastic", 2, C64],
+  ["blue_charm_clip", "파란 참 클립", "가방에 달던 클립.", 8, 0.47, "metal", 2, C64],
+  ["dinosaur_keychain", "공룡 키링", "숨어 있던 공룡! 어흥.", 8, 0.7, "plastic", 1, C64, { rare: true, spots: [[6, 160, 0.3]] }],
+  ["bear_washi_tape", "곰 마스킹테이프", "다꾸의 기본.", 8, 1.18, "paper", 2, C64],
+  ["frog_keychain", "개구리 키링", "케이블 사이에서 찾은 개구리! 개굴.", 9, 0.92, "plastic", 1, C64, { rare: true, spots: [[146, 128, 0]] }],
+  ["pink_hair_clip", "분홍 집게핀", "바닥에 떨어지면 꼭 밟는다.", 9, 1.62, "plastic", 2, C64],
+  ["pill_blister", "알약 포장", "비타민이었다.", 10, 0.77, "plastic", 2, C64, { flat: true }],
+  ["lavender_scrunchie", "보라 곱창밴드", "어디 갔나 했더니.", 10, 1.18, "fabric", 2, C64, { flat: true }],
+  ["pink_scrunchie", "분홍 곱창밴드", "또 하나 나왔다.", 10, 1.22, "fabric", 2, C64, { flat: true }],
+  ["white_small_case", "흰 소품함", "렌즈 케이스.", 10, 0.7, "plastic", 2, C64],
+  ["pink_highlighter", "분홍 형광펜", "중요한 건 다 칠했다.", 11, 0.68, "plastic", 2, C64],
+  ["yellow_highlighter", "노란 형광펜", "다 칠해서 중요한 게 없다.", 11, 0.72, "plastic", 2, C64],
+  ["pink_tube", "분홍 튜브", "립밤인지 핸드크림인지.", 12, 0.47, "plastic", 1, C64],
+  ["bear_square_box", "곰 네모 상자", "초콜릿이 들어 있었다.", 12, 1.22, "paper", 1, C64],
+  ["peach_soda_can", "복숭아 탄산", "김이 다 빠졌다.", 12, 0.66, "metal", 1, C64],
+  ["tower_photo", "타워 사진", "여행 사진 한 장.", 12, 0.81, "paper", 1, C64, { spots: [[188, 124, 0.1]] }],
+  ["yellow_sticker_sheet", "노란 스티커 시트", "아직 반이나 남았다.", 12, 1.18, "paper", 1, C64, { spots: [[184, 110, -0.1]] }],
+  ["bear_snack_packet", "곰 과자 봉지", "작은 봉지 과자.", 13, 1.02, "paper", 1, C64],
+  ["pink_oval_pouch", "분홍 동그란 파우치", "동전 지갑.", 14, 1.09, "fabric", 2, C64],
+  ["lavender_drawstring_pouch", "보라 복주머니", "끈을 당기면 닫힌다.", 14, 0.98, "fabric", 2, C64],
+  ["chick_plush", "병아리 인형", "삐약.", 14, 0.97, "fabric", 1, C64, { spots: [[34, 104, 0]] }],
+  ["coiled_usb_cable", "USB 케이블", "엉켜서 풀기 귀찮다.", 14, 1.09, "plastic", 1, C64, { flat: true }],
+  ["black_cable", "검은 케이블", "충전기는 어디에.", 16, 1.82, "plastic", 1, C64, { flat: true }],
+  ["star_cushion", "별 쿠션", "말랑말랑.", 28, 1.07, "fabric", 1, C64, { spots: [[144, 60, 0.2]] }],
+  ["paw_cushion", "발바닥 쿠션", "젤리 부분이 말랑하다.", 28, 1.05, "fabric", 1, C64, { spots: [[184, 152, 0]] }],
+  ["purple_bean_cushion", "보라 콩 쿠션", "베고 누우면 딱 좋다.", 30, 1.5, "fabric", 1, C64, { spots: [[40, 122, 0.1]] }],
+  // ── 4단계 (인형 같은 먼지 50~75 cm) ──
+  ["black_smartphone", "검은 휴대폰", "게임하다 던져 둔 휴대폰.", 15, 0.82, "plastic", 1, C128, { spots: [[118, 16, 0.3]] }],
+  ["oval_glasses", "타원 안경", "쓰고 있는 줄 알고 찾았다.", 15, 2.61, "metal", 1, C128],
+  ["round_glasses", "동그란 안경", "안경이 두 개였다.", 15, 2.45, "metal", 1, C128, { spots: [[74, 126, 0]] }],
+  ["juice_carton", "딸기 우유", "빨대가 꽂혀 있다.", 18, 0.61, "paper", 1, C128, { spots: [[65, 78, 0]] }],
+  ["gummy_packet", "젤리 봉지", "곰 젤리 하나만 더.", 18, 0.94, "paper", 1, C128, { spots: [[80, 100, 0.1]], flat: true }],
+  ["game_controller", "게임 패드", "한 판만 더 하고 잘게.", 18, 1.72, "plastic", 1, C128, { spots: [[124, 95, 0.2]] }],
+  ["pink_rectangular_case", "분홍 케이스", "보조배터리 케이스.", 20, 1.32, "plastic", 1, C128, { spots: [[164, 86, 0]] }],
+  ["pink_envelope_pouch", "봉투 파우치", "편지 모양 파우치.", 20, 1.25, "fabric", 1, C128, { spots: [[114, 152, 0]] }],
+  ["pink_bear_pouch", "곰 파우치", "곰 귀가 달렸다.", 20, 1.02, "fabric", 1, C128, { spots: [[44, 14, 0]] }],
+  ["handheld_console", "게임기", "충전기를 꽂아 둔 채로.", 22, 1.94, "plastic", 1, C128, { spots: [[32, 42, -0.1]] }],
+  ["pink_hairbrush", "분홍 빗", "머리카락이 잔뜩 끼어 있다.", 22, 1.17, "plastic", 1, C128, { spots: [[130, 70, -0.5]] }],
+  ["pink_headphones", "분홍 헤드폰", "한쪽만 소리가 난다.", 24, 1.02, "plastic", 2, C128],
+  ["pink_long_case", "분홍 긴 케이스", "필기구 케이스.", 24, 1.9, "plastic", 2, C128],
+  ["white_pencil_case", "흰 필통", "볼펜이 가득.", 24, 1.82, "fabric", 2, C128],
+  ["bunny_pink_pouch", "토끼 파우치", "토끼 귀가 쫑긋.", 22, 1.09, "fabric", 1, C128, { spots: [[76, 50, 0]] }],
+  ["pink_sock", "분홍 양말", "한 짝만 있다.", 22, 0.8, "fabric", 1, C128, { spots: [[20, 18, -0.2]], flat: true }],
+  ["tissue_box", "토끼 티슈 상자", "티슈가 삐죽 나와 있다.", 24, 1.3, "paper", 1, C128, { spots: [[168, 110, 0]] }],
+  ["purple_bear_notebook", "보라 곰 공책", "표지에 곰이 웃고 있다.", 26, 0.88, "paper", 1, C128, { spots: [[92, 17, 0]], flat: true }],
+  ["tulip_notebook", "튤립 공책", "꽃 그림 일기장.", 26, 1.1, "paper", 1, C128, { spots: [[20, 140, 0.1]], flat: true }],
+  // ── 5단계 (카펫의 왕 75~100 cm) ──
+  ["open_chips_bag", "뜯은 감자칩 봉지", "부스러기의 원흉.", 36, 2.07, "paper", 1, C128, { spots: [[20, 76, 0.5]] }],
+  ["open_notebook_with_pen", "펼친 공책과 펜", "숙제하다 말았다.", 34, 0.9, "paper", 1, C128, { spots: [[66, 22, 0]], flat: true }],
+  ["power_strip", "멀티탭", "발에 걸리기 딱 좋다.", 38, 1.6, "plastic", 1, C128, { spots: [[160, 36, 0]], flat: true }],
+  ["bunny_plush", "토끼 인형", "귀가 축 늘어졌다.", 40, 0.7, "fabric", 1, C128, { spots: [[14, 104, 0]] }],
+  ["humidifier", "가습기", "물이 반쯤 남았다.", 46, 0.68, "plastic", 1, C128, { spots: [[172, 18, 0]] }],
+  ["teddy_bear", "큰 곰인형", "카펫의 주인.", 60, 0.77, "fabric", 1, C128, { spots: [[104, 56, 0.1]] }],
+  // ── 숨은 보물 3개 ──
+  ["bunny_earbuds_case", "토끼 이어폰 케이스", "드디어 찾았다! 이어폰 케이스.", 7, 0.95, "plastic", 1, C64, { rare: true, spots: [[140, 12, 0]] }],
+];
+const CARPET_ITEMS = buildItems(CARPET_ROWS, "carpet_", (L) => L < 3 ? CZ_TINY : L < 7 ? CZ_SMALL : CZ_MID,
+  (id, mat, extra) => !!extra.flat || (mat === "paper" && !["bear_square_box", "bear_snack_packet", "juice_carton", "tissue_box", "open_chips_bag"].includes(id)));
+const ITEMS = [...DESK_ITEMS, ...BED_ITEMS, ...CARPET_ITEMS]; // 그림 불러오기는 한 번에, 텍스처는 지금 스테이지 것만 만듦
 const ITEM_BY_ID = Object.fromEntries(ITEMS.map(i => [i.id, i]));

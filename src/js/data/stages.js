@@ -75,4 +75,30 @@ const STAGE2 = {
     any: [[3, 3, 130, 184]],
   },
 };
-const STAGES = [STAGE1, STAGE2];
+/* 스테이지 3: 카펫 위. 디자이너 카펫 그림(rooms/furniture/[ reference ]/room1_carpet)이 놀이판, 바깥은 나무 마루
+   배치는 참고 그림 room1_carpet_01 을 따름: 가운데 큰 곰인형, 오른쪽 위 가습기·멀티탭, 왼쪽 과자 봉지·토끼 인형 */
+const STAGE3 = {
+  no: 3, key: "stage3", name: "카펫 위", w: 200, h: 170, startD: 8, goal: 100, start: [100, 152],
+  items: CARPET_ITEMS, growthMul: 1.6, // 카펫은 넓고 큰 물건이 적어서 성장 배율을 올림 (봇 기준 30~45초에 클리어)
+  sizes: [
+    { name: "보풀 공", min: 0 },
+    { name: "카펫 털뭉치", min: 15 },
+    { name: "과자 덩어리", min: 30 },
+    { name: "인형 같은 먼지", min: 50 },
+    { name: "카펫의 왕", min: 75 },
+  ],
+  board: { tex: "board_carpet", src: [38, 104, 950, 810] },
+  room: { floor: 0xe9c9a3, wall: false },
+  text: { subj: "카펫이", obj: "카펫을", clear: "카펫 붕괴!", menu: "" },
+  decor: [],
+  furniture: [],
+  zones: {
+    start: [[76, 136, 48, 26]],
+    small: [[3, 160, 194, 8], [3, 30, 8, 130], [189, 30, 8, 130]],
+    top: [[5, 5, 190, 40]],
+    mid: [[5, 45, 190, 70]],
+    low: [[5, 115, 190, 50]],
+    any: [[3, 3, 194, 164]],
+  },
+};
+const STAGES = [STAGE1, STAGE2, STAGE3];

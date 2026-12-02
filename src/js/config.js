@@ -22,6 +22,7 @@ const BOARD_ART = "rooms/furniture/[ reference ]/";
 const ASSET_FILES = {
   board_desk: BOARD_ART + "room1_deck.png",  // 책상 상판 (스테이지 1 바닥)
   board_bed: BOARD_ART + "room1_bed.png",    // 침대 틀 + 시트 (스테이지 2 바닥)
+  board_carpet: BOARD_ART + "room1_carpet.png", // 카펫 (스테이지 3 바닥)
   deco_duvet_cream: BED_ART + "128x128/cream_duvet.png",
   deco_duvet_blue: BED_ART + "128x128/blue_check_duvet.png",
   floor_desk: "rooms/floors/desk_top.png",
