@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>먼지뭉치 굴리기</title>
+<title>먼지냠</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
-<link rel="stylesheet" href="src/css/style.css?v=12">
+<link rel="stylesheet" href="src/css/style.css?v=13">
 </head>
 <body>
 
@@ -41,7 +41,7 @@
   <div class="overlay" id="menu">
     <div class="card menu-card">
       <canvas id="heroBall" width="320" height="320" aria-label="먼지뭉치 캐릭터"></canvas>
-      <h1>먼지뭉치 굴리기</h1>
+      <h1>먼지냠</h1>
       <p>작은 물건부터 굴려 붙이며 커져 보세요!<br>목표 크기가 되면 무너지고 다음 스테이지로 넘어가요.</p>
       <div class="keys">
         <kbd>WASD / 방향키</kbd><span>굴리기</span>
@@ -51,6 +51,7 @@
         <kbd>터치</kbd><span>화면을 끌어서 이동</span>
       </div>
       <div class="row stages"><button class="btn primary" id="btnStart">시작하기<small id="startSub">스테이지 1 · 책상 위</small></button></div>
+      <div class="row replays" id="replayRow" hidden></div>
     </div>
   </div>
 
@@ -93,17 +94,17 @@
 <!-- Phaser 3 (CDN) → 게임 스크립트 순서대로 로드 (전역 공유, 빌드 도구 없음) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
 <!-- 더블클릭(file://)으로 열었을 때만 그림·효과음을 담은 파일을 읽음 -->
-<script>if (location.protocol === "file:") document.write('<script src="src/js/data/embedded_assets.js?v=12"><\/script>');</script>
-<script src="src/js/config.js?v=12"></script>
-<script src="src/js/data/items.js?v=12"></script>
-<script src="src/js/data/stages.js?v=12"></script>
-<script src="src/js/data/atlas_frames.js?v=12"></script>
-<script src="src/js/utils/math.js?v=12"></script>
-<script src="src/js/utils/placeholder.js?v=12"></script>
-<script src="src/js/systems/audio.js?v=12"></script>
-<script src="src/js/ui/overlay.js?v=12"></script>
-<script src="src/js/input.js?v=12"></script>
-<script src="src/js/scenes/GameScene.js?v=12"></script>
-<script src="src/js/main.js?v=12"></script>
+<script>if (location.protocol === "file:") document.write('<script src="src/js/data/embedded_assets.js?v=13"><\/script>');</script>
+<script src="src/js/config.js?v=13"></script>
+<script src="src/js/data/items.js?v=13"></script>
+<script src="src/js/data/stages.js?v=13"></script>
+<script src="src/js/data/atlas_frames.js?v=13"></script>
+<script src="src/js/utils/math.js?v=13"></script>
+<script src="src/js/utils/placeholder.js?v=13"></script>
+<script src="src/js/systems/audio.js?v=13"></script>
+<script src="src/js/ui/overlay.js?v=13"></script>
+<script src="src/js/input.js?v=13"></script>
+<script src="src/js/scenes/GameScene.js?v=13"></script>
+<script src="src/js/main.js?v=13"></script>
 </body>
 </html>

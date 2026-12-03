@@ -24,6 +24,19 @@ function refreshMenu() {
   drawBunny($("heroBall"), true);
   const st = STAGES.find(s => s.no === progressStage());
   $("startSub").textContent = `스테이지 ${st.no} · ${st.name}`;
+  // 깬 스테이지마다 "다시하기" 버튼 (1·2를 깼으면 1·2, 3까지 깼으면 1·2·3)
+  const row = $("replayRow"), save = Save.load();
+  row.innerHTML = "";
+  for (const s of STAGES) {
+    const r = save["stage" + s.no];
+    if (!(r && r.stars && r.stars[0])) continue;
+    const b = document.createElement("button");
+    b.className = "btn replay";
+    b.innerHTML = `스테이지 ${s.no}<small>${s.name}</small>`;
+    b.onclick = () => Game.scene && Game.scene.startGame(s.no);
+    row.appendChild(b);
+  }
+  row.hidden = !row.children.length;
 }
 function hideEscape() { const e = $("escape"); e.classList.remove("on", "top"); e.hidden = true; $("result").classList.remove("after-escape"); }
 function drawBunny(c, withItems) {
