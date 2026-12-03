@@ -16,7 +16,7 @@ const STAGE1 = {
     { name: "잡동사니 덩어리", min: 15 },
     { name: "책상의 최강자", min: 25 },
   ],
-  board: { tex: "board_desk", src: [15, 107, 994, 778] },
+  board: { tex: "board_desk", src: [15, 161, 994, 660] }, // 그림 속 책상 상판(나무 부분)만 놀이판. 앞쪽 두께·테두리는 판 밖
   room: { floor: 0xd9b8a8, wall: true },
   text: { subj: "책상이", obj: "책상을", clear: "책상 붕괴!", menu: "책상 위 작은 물건부터 굴려 붙이며 커져 보세요!<br>40 cm가 되면 책상이 무너져요." },
   // 바닥 장식 (충돌 없음)
